@@ -83,21 +83,34 @@ public class InternalUserController {
         if (phone != null) {
             String normalizedPhone = normalizePhone(phone);
             logger.info("[InternalUserController] Looking up user - received phone: '{}', normalized: '{}'", phone, normalizedPhone);
-            return userRepository.findByPhone(normalizedPhone)
-                    .map(user -> {
-                        logger.info("[InternalUserController] User found: id={}, name={}", user.getId(), user.getName());
-                        return ResponseEntity.ok(ApiResponse.success(
-                            new UserLookupResponse(user.getId(), user.getName(), user.isVerified())));
-                    })
-                    .orElseGet(() -> {
-                        logger.info("[InternalUserController] No user found for phone: '{}'", normalizedPhone);
-                        // If phone lookup fails and email is provided, try email
-                        if (email != null) {
-                            return lookupByEmail(email);
-                        }
-                        return ResponseEntity.status(404)
-                                .body(ApiResponse.error("USER_NOT_FOUND", "No user found with the provided phone"));
-                    });
+
+            // Try exact match first
+            var found = userRepository.findByPhone(normalizedPhone);
+
+            // If not found and phone looks like a local number without country code,
+            // try common country code prefixes (e.g., +91 for 10-digit Indian numbers)
+            if (found.isEmpty()) {
+                String digits = normalizedPhone.replaceAll("[^0-9]", "");
+                if (digits.length() == 10) {
+                    logger.info("[InternalUserController] Trying with +91 prefix for 10-digit number");
+                    found = userRepository.findByPhone("+91" + digits);
+                }
+            }
+
+            if (found.isPresent()) {
+                User user = found.get();
+                logger.info("[InternalUserController] User found: id={}, name={}", user.getId(), user.getName());
+                return ResponseEntity.ok(ApiResponse.success(
+                    new UserLookupResponse(user.getId(), user.getName(), user.isVerified())));
+            }
+
+            logger.info("[InternalUserController] No user found for phone: '{}'", normalizedPhone);
+            // If phone lookup fails and email is provided, try email
+            if (email != null) {
+                return lookupByEmail(email);
+            }
+            return ResponseEntity.status(404)
+                    .body(ApiResponse.error("USER_NOT_FOUND", "No user found with the provided phone"));
         }
 
         // Try email

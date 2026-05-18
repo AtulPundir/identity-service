@@ -260,7 +260,23 @@ This blocks:
 8. Return result
 ```
 
-### 4. Authentication & Authorization
+### 4. Placeholder User Resolution
+
+| Feature | Description |
+|---------|-------------|
+| Resolve or Create | Look up user by phone/email; create placeholder if not found |
+| Batch Resolve | Resolve multiple user IDs to canonical names with optional viewer aliases |
+| E.164 Normalization | `IdentifierNormalizer` validates and normalizes phone numbers to E.164 format (`+` prefix required) |
+| Concurrent Safety | `DataIntegrityViolationException` on race condition caught and retried as lookup |
+
+**API endpoints:**
+- `POST /api/v1/users/resolve-or-create` — resolve a single phone/email to a `userId`, creating a placeholder if needed
+- `POST /api/v1/users/batch-resolve` — resolve multiple user IDs to display names (supports viewer aliases via JWT)
+
+**Error handling:**
+- `IllegalArgumentException` from invalid phone formats returns HTTP 400 via `GlobalExceptionHandler` (not 500)
+
+### 5. Authentication & Authorization
 
 | Method | Use Case |
 |--------|----------|
@@ -286,6 +302,12 @@ This blocks:
 | PATCH | `/users/{id}` | Authenticated | Update user |
 | DELETE | `/users/{id}` | Authenticated | Soft delete user |
 | GET | `/users/{id}/groups` | Authenticated | Get user's groups |
+
+### Placeholder Users (`/api/v1/users`)
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| POST | `/api/v1/users/resolve-or-create` | Authenticated | Resolve phone/email to userId; creates placeholder if not found |
+| POST | `/api/v1/users/batch-resolve` | Authenticated | Batch resolve user IDs to canonical names + viewer aliases |
 
 ### Groups (`/groups`)
 | Method | Endpoint | Access | Description |

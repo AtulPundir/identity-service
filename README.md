@@ -119,6 +119,12 @@ docker-compose up -d --build
 | GET | `/users/:id/usage/:year/:month` | Get specific month usage |
 | GET | `/users/:id/usage?year=2024` | Get yearly usage |
 
+### Placeholder Users (`/api/v1/users`)
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/v1/users/resolve-or-create` | Resolve phone/email to userId; creates placeholder if not found (E.164 normalization) |
+| POST | `/api/v1/users/batch-resolve` | Batch resolve user IDs to canonical display names + viewer-specific aliases |
+
 ### Groups (`/groups`)
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -188,9 +194,15 @@ app:
 # Run integration tests
 ./gradlew test --tests "*.integration.*"
 
+# Run identifier normalization tests
+./gradlew test --tests "*.unit.IdentifierNormalizerTest"
+
 # Generate test report
 ./gradlew test jacocoTestReport
 ```
+
+**Key test classes:**
+- `IdentifierNormalizerTest` — validates E.164 phone normalization, missing `+` prefix rejection, and edge cases
 
 ## Building
 
