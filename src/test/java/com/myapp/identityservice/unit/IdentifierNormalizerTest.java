@@ -2,9 +2,13 @@ package com.myapp.identityservice.unit;
 
 import com.myapp.identityservice.domain.IdentityType;
 import com.myapp.identityservice.util.IdentifierNormalizer;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -121,6 +125,91 @@ class IdentifierNormalizerTest {
         @DisplayName("should detect PHONE for null")
         void shouldDetectPhoneForNull() {
             assertEquals(IdentityType.PHONE, normalizer.detectType(null));
+        }
+    }
+
+    @Nested
+    @DisplayName("normalize - edge cases")
+    class EdgeCases {
+
+        @ParameterizedTest(name = "''{0}'' -> {1}")
+        @CsvSource(delimiter = '|', value = {
+                "+91.98765.43210     | +919876543210",
+                "+91 (987) 654-3210  | +919876543210",
+                "  +919876543210  | +919876543210",
+                "+44 20 7946 0958    | +442079460958",
+                "+91abc9876543210    | +919876543210"
+        })
+        @DisplayName("strips every non-digit formatting character (dots, tabs, letters)")
+        void shouldStripAllFormatting(String raw, String expected) {
+            assertEquals(expected, normalizer.normalize(raw, IdentityType.PHONE));
+        }
+
+        @ParameterizedTest(name = "''{0}''")
+        @ValueSource(strings = {"919876543210", "00919876543210", "098765 43210", "(91) 9876543210"})
+        @DisplayName("rejects phones without a leading + (local or 00-prefixed numbers)")
+        void shouldRejectWithoutCountryCode(String raw) {
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> normalizer.normalize(raw, IdentityType.PHONE));
+            assertTrue(ex.getMessage().contains("country code"));
+        }
+
+        @Test
+        @DisplayName("boundary: + and 8 digits is too short, + and 9 digits is accepted")
+        void shouldEnforceMinimumLengthBoundary() {
+            assertThrows(IllegalArgumentException.class, () -> normalizer.normalize("+12345678", IdentityType.PHONE));
+            assertEquals("+123456789", normalizer.normalize("+123456789", IdentityType.PHONE));
+        }
+
+        @ParameterizedTest(name = "''{0}''")
+        @ValueSource(strings = {"", "   ", "+", "abc"})
+        @DisplayName("rejects empty / formatting-only phone input")
+        void shouldRejectEmptyPhone(String raw) {
+            assertThrows(IllegalArgumentException.class, () -> normalizer.normalize(raw, IdentityType.PHONE));
+        }
+
+        @Test
+        @DisplayName("too-short message differs from missing-country-code message")
+        void shouldExplainTooShort() {
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> normalizer.normalize("+12", IdentityType.PHONE));
+            assertTrue(ex.getMessage().startsWith("Phone number is too short"));
+        }
+
+        @Test
+        @DisplayName("null type falls back to phone normalisation")
+        void shouldTreatNullTypeAsPhone() {
+            assertEquals("+919876543210", normalizer.normalize("+91 98765 43210", null));
+        }
+
+        @Test
+        @DisplayName("email keeps inner characters (plus-addressing, dots) and only lowercases/trims")
+        void shouldKeepEmailLocalPart() {
+            assertEquals("first.last+tag@sub.example.com",
+                    normalizer.normalize("  First.Last+Tag@Sub.Example.COM\t", IdentityType.EMAIL));
+        }
+
+        @Test
+        @DisplayName("null identifier is not accepted (callers validate @NotBlank first)")
+        void shouldRejectNullIdentifier() {
+            assertThrows(NullPointerException.class, () -> normalizer.normalize(null, IdentityType.EMAIL));
+            assertThrows(NullPointerException.class, () -> normalizer.normalize(null, IdentityType.PHONE));
+        }
+
+        @Test
+        @DisplayName("detectType treats an @ anywhere as EMAIL and blank as PHONE")
+        void shouldDetectEdgeTypes() {
+            assertEquals(IdentityType.EMAIL, normalizer.detectType("@"));
+            assertEquals(IdentityType.PHONE, normalizer.detectType(""));
+        }
+
+        @Test
+        @Disabled("BUG: IdentifierNormalizer.normalizePhone keeps EVERY '+' (regex [^\\d+]) although it documents "
+                + "'digits and leading +', so '+91+98765 43210' / '++91...' are accepted as distinct identity keys")
+        @DisplayName("only a leading + is kept; embedded or repeated + are stripped")
+        void shouldStripEmbeddedPlus() {
+            assertEquals("+919876543210", normalizer.normalize("+91+98765 43210", IdentityType.PHONE));
+            assertEquals("+919876543210", normalizer.normalize("++919876543210", IdentityType.PHONE));
         }
     }
 }

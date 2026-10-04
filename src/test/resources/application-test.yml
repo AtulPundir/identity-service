@@ -20,6 +20,13 @@ app:
     secret: test-jwt-secret-key-must-be-at-least-32-characters-long
   subscription-service:
     api-key: test-api-key
+  internal:
+    api-key: test-internal-api-key
+  events:
+    transport: http
+  outbox:
+    # keep the outbox poller quiet during tests (wow-service is not running)
+    poll-interval-ms: 3600000
 
 logging:
   level:

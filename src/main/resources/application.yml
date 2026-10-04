@@ -59,7 +59,7 @@ app:
     api-key: ${SUBSCRIPTION_SERVICE_API_KEY:default-api-key}
 
   wow-service:
-    base-url: ${WOW_SERVICE_URL:http://localhost:3001}
+    base-url: ${WOW_SERVICE_URL:http://localhost:3004}
     api-key: ${WOW_SERVICE_API_KEY:default-api-key}
 
   auth-service:
