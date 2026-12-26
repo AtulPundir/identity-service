@@ -17,7 +17,6 @@ import com.myapp.identityservice.service.ContextInvitationService;
 import com.myapp.identityservice.service.InvitationService;
 import com.myapp.identityservice.util.CuidGenerator;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -693,8 +692,6 @@ class InvitationServiceTest {
         }
 
         @Test
-        @Disabled("BUG: OnboardUserRequest no longer requires phone or email (commit 42c35ea) but onboardUser "
-                + "then builds a user with identityKey=null (NOT NULL column) -> 500 instead of a 400")
         @DisplayName("Should reject onboarding without phone and email with BadRequestException")
         void shouldRejectOnboardingWithoutIdentifiers() {
             OnboardUserRequest request = onboardRequest("auth-1", null, null);

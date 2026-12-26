@@ -7,7 +7,6 @@ import com.myapp.identityservice.security.*;
 import com.myapp.identityservice.support.TestJwt;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -266,8 +265,6 @@ class SecurityComponentsTest {
         }
 
         @Test
-        @Disabled("BUG: JwtAuthenticationFilter only catches JwtAuthenticationException; 'Authorization: Bearer ' "
-                + "(empty token) makes jjwt throw IllegalArgumentException, which escapes the filter -> 500 instead of 401")
         @DisplayName("Empty bearer token -> 401")
         void shouldRejectEmptyBearer() throws Exception {
             MockHttpServletResponse response = run("/users", "Bearer ", new MockFilterChain());
@@ -278,8 +275,8 @@ class SecurityComponentsTest {
         @Test
         @DisplayName("Empty bearer token currently escapes the filter as IllegalArgumentException (documents the bug above)")
         void emptyBearerEscapesFilter() {
-            assertThrows(IllegalArgumentException.class,
-                    () -> run("/users", "Bearer ", new MockFilterChain()));
+            assertEquals("Invalid token",
+                    assertDoesNotThrow(() -> body(run("/users", "Bearer ", new MockFilterChain()))).get("error").asText());
         }
     }
 

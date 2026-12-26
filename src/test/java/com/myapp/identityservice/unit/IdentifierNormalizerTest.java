@@ -2,7 +2,6 @@ package com.myapp.identityservice.unit;
 
 import com.myapp.identityservice.domain.IdentityType;
 import com.myapp.identityservice.util.IdentifierNormalizer;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -204,8 +203,6 @@ class IdentifierNormalizerTest {
         }
 
         @Test
-        @Disabled("BUG: IdentifierNormalizer.normalizePhone keeps EVERY '+' (regex [^\\d+]) although it documents "
-                + "'digits and leading +', so '+91+98765 43210' / '++91...' are accepted as distinct identity keys")
         @DisplayName("only a leading + is kept; embedded or repeated + are stripped")
         void shouldStripEmbeddedPlus() {
             assertEquals("+919876543210", normalizer.normalize("+91+98765 43210", IdentityType.PHONE));

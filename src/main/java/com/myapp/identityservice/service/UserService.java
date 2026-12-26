@@ -1,6 +1,7 @@
 package com.myapp.identityservice.service;
 
 import com.myapp.identityservice.event.EventPublisher;
+import com.myapp.identityservice.domain.IdentityType;
 import com.myapp.identityservice.domain.User;
 import com.myapp.identityservice.domain.UserStatus;
 import com.myapp.identityservice.dto.request.CreateUserRequest;
@@ -59,6 +60,8 @@ public class UserService {
         user.setName(request.getName());
         user.setEmail(request.getEmail());
         user.setPhone(request.getPhone());
+        user.setIdentityKey(user.getPhone() != null ? user.getPhone() : user.getEmail());
+        user.setIdentityType(user.getPhone() != null ? IdentityType.PHONE : IdentityType.EMAIL);
         user.setVerified(request.getIsVerified() != null ? request.getIsVerified() : false);
         user.setStatus(UserStatus.ACTIVE);
         user.setDefaultMonthlyTaskLimit(
@@ -88,7 +91,7 @@ public class UserService {
         }
 
         // Check for duplicate email
-        if (userRepository.existsByEmail(request.getEmail())) {
+        if (request.getEmail() != null && userRepository.existsByEmail(request.getEmail())) {
             throw ConflictException.emailExists();
         }
 
@@ -263,6 +266,8 @@ public class UserService {
             return null;
         }
         String normalized = phone.replaceAll("[^0-9+]", "");
+        // Keep only a leading +
+        normalized = (normalized.startsWith("+") ? "+" : "") + normalized.replace("+", "");
 
         // Ensure + prefix for E.164 format
         if (!normalized.startsWith("+")) {

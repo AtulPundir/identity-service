@@ -156,9 +156,7 @@ class UserControllerIntegrationTest {
     }
 
     @Test
-    @Order(5)
-    @Disabled("BUG: OutboundEvent.payload is a String mapped to a JSONB column without @JdbcTypeCode(SqlTypes.JSON); "
-            + "every outbox insert fails on PostgreSQL, so a name change (USER_NAME_UPDATED event) returns 500 and rolls back")
+    @Order(6)
     @DisplayName("PATCH /users/:id - Should update user name (publishes USER_NAME_UPDATED)")
     void shouldUpdateUser() throws Exception {
         UpdateUserRequest request = new UpdateUserRequest();
@@ -229,8 +227,6 @@ class UserControllerIntegrationTest {
 
     @Test
     @Order(10)
-    @Disabled("BUG: UserService.createUser never sets identityKey/identityType (NOT NULL since V4), "
-            + "so POST /internal/users always fails with a constraint violation -> 500")
     @DisplayName("POST /internal/users - Should create user via the internal endpoint (201)")
     void shouldCreateUserViaInternalEndpoint() throws Exception {
         CreateUserRequest request = new CreateUserRequest();

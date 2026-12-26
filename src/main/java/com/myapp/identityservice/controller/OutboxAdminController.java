@@ -3,6 +3,7 @@ package com.myapp.identityservice.controller;
 import com.myapp.identityservice.domain.OutboundEvent;
 import com.myapp.identityservice.domain.OutboundEvent.EventStatus;
 import com.myapp.identityservice.dto.response.ApiResponse;
+import com.myapp.identityservice.exception.NotFoundException;
 import com.myapp.identityservice.repository.OutboundEventRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,7 +34,7 @@ public class OutboxAdminController {
     @Operation(summary = "Reset a permanently failed event for redelivery")
     public ResponseEntity<ApiResponse<String>> retryEvent(@PathVariable String id) {
         OutboundEvent event = outboundEventRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Event not found: " + id));
+                .orElseThrow(() -> new NotFoundException("Event not found: " + id));
 
         event.resetForRetry();
         outboundEventRepository.save(event);

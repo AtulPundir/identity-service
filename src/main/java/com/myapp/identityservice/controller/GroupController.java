@@ -2,6 +2,7 @@ package com.myapp.identityservice.controller;
 
 import com.myapp.identityservice.dto.request.*;
 import com.myapp.identityservice.dto.response.*;
+import com.myapp.identityservice.exception.NotFoundException;
 import com.myapp.identityservice.security.SecurityUtils;
 import com.myapp.identityservice.service.GroupService;
 import com.myapp.identityservice.service.InvitationService;
@@ -148,6 +149,11 @@ public class GroupController {
     public ResponseEntity<ApiResponse<InvitationResponse>> cancelInvitation(
             @PathVariable String id,
             @PathVariable String invitationId) {
+        boolean inGroup = invitationService.getGroupInvitations(id).stream()
+                .anyMatch(inv -> invitationId.equals(inv.getId()));
+        if (!inGroup) {
+            throw new NotFoundException("Invitation not found: " + invitationId);
+        }
         InvitationResponse invitation = invitationService.cancelInvitation(invitationId);
         return ResponseEntity.ok(ApiResponse.success(invitation, "Invitation cancelled"));
     }

@@ -15,7 +15,6 @@ import com.myapp.identityservice.service.UsageService;
 import com.myapp.identityservice.service.UserService;
 import com.myapp.identityservice.support.TestJwt;
 import com.myapp.identityservice.support.WebMvcSecurityTestConfig;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -157,8 +156,6 @@ class UserAndUsageControllerWebTest {
         }
 
         @Test
-        @Disabled("BUG: GlobalExceptionHandler's catch-all @ExceptionHandler(Exception.class) swallows Spring Security's "
-                + "AccessDeniedException from @PreAuthorize, so a non-admin GET /users gets 500 instead of 403")
         @DisplayName("GET /users as a regular user -> 403")
         void listForbiddenForUsers() throws Exception {
             mockMvc.perform(get("/users").header("Authorization", TestJwt.user("u1")))
@@ -170,14 +167,12 @@ class UserAndUsageControllerWebTest {
         @DisplayName("GET /users as a regular user never reaches the service (currently answered with 500, see BUG above)")
         void listNotExecutedForUsers() throws Exception {
             mockMvc.perform(get("/users").header("Authorization", TestJwt.user("u1")))
-                    .andExpect(status().is5xxServerError())
-                    .andExpect(jsonPath("$.error", is("Internal server error")));
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error", is("Access denied")));
             verifyNoInteractions(userService);
         }
 
         @Test
-        @Disabled("BUG: GlobalExceptionHandler maps MethodArgumentTypeMismatchException (e.g. ?status=BOGUS, "
-                + "/usage/abc/1) to 500 instead of 400")
         @DisplayName("GET /users?status=BOGUS -> 400")
         void listInvalidStatus() throws Exception {
             mockMvc.perform(get("/users").header("Authorization", TestJwt.admin("a")).param("status", "BOGUS"))
@@ -237,7 +232,6 @@ class UserAndUsageControllerWebTest {
         }
 
         @Test
-        @Disabled("BUG: GlobalExceptionHandler maps HttpMessageNotReadableException (malformed JSON / unknown enum) to 500 instead of 400")
         @DisplayName("PATCH /users/{id} with malformed JSON -> 400")
         void patchMalformed() throws Exception {
             mockMvc.perform(patch("/users/u1").header("Authorization", TestJwt.user("u1"))
@@ -246,8 +240,6 @@ class UserAndUsageControllerWebTest {
         }
 
         @Test
-        @Disabled("BUG (authorization): PATCH/DELETE /users/{id} have no ownership/admin check, so any authenticated "
-                + "user can rename, change status of, or soft-delete any other user")
         @DisplayName("A regular user cannot modify or delete another user")
         void cannotModifyOthers() throws Exception {
             mockMvc.perform(patch("/users/victim").header("Authorization", TestJwt.user("attacker"))
@@ -290,8 +282,6 @@ class UserAndUsageControllerWebTest {
         }
 
         @Test
-        @Disabled("BUG: GlobalExceptionHandler maps HttpRequestMethodNotSupportedException to 500 instead of 405 "
-                + "(this is why the old 'POST /users' test failed with 500 after creation moved to /internal/users)")
         @DisplayName("POST /users (removed endpoint) -> 405")
         void postUsersNotAllowed() throws Exception {
             mockMvc.perform(post("/users").header("Authorization", TestJwt.admin("a"))
@@ -304,7 +294,7 @@ class UserAndUsageControllerWebTest {
         void postUsersDoesNotCreate() throws Exception {
             mockMvc.perform(post("/users").header("Authorization", TestJwt.admin("a"))
                             .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"x\"}"))
-                    .andExpect(status().is5xxServerError());
+                    .andExpect(status().isMethodNotAllowed());
             verifyNoInteractions(userService);
         }
     }
@@ -312,6 +302,44 @@ class UserAndUsageControllerWebTest {
     @Nested
     @DisplayName("UsageController")
     class UsageTests {
+
+        @Test
+        @DisplayName("Another user's usage -> 403 on every usage endpoint; the service is never called")
+        void otherUsersUsageForbidden() throws Exception {
+            String other = TestJwt.user("u2");
+            mockMvc.perform(post("/users/u1/usage/check").header("Authorization", other)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":5}"))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(post("/users/u1/usage/consume").header("Authorization", other)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"amount\":3}"))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get("/users/u1/usage/current").header("Authorization", other))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get("/users/u1/usage/2026/10").header("Authorization", other))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get("/users/u1/usage").header("Authorization", other))
+                    .andExpect(status().isForbidden());
+            verifyNoInteractions(usageService);
+        }
+
+        @Test
+        @DisplayName("An admin may read another user's usage")
+        void adminReadsAnyUsage() throws Exception {
+            when(usageService.getCurrentMonthUsage("u1")).thenReturn(null);
+            mockMvc.perform(get("/users/u1/usage/current").header("Authorization", TestJwt.admin("a")))
+                    .andExpect(status().isOk());
+            verify(usageService).getCurrentMonthUsage("u1");
+        }
+
+        @Test
+        @DisplayName("Wrong content type -> 415, not 500")
+        void unsupportedMediaType() throws Exception {
+            mockMvc.perform(post("/users/u1/usage/check").header("Authorization", TestJwt.user("u1"))
+                            .contentType(MediaType.TEXT_PLAIN).content("amount=5"))
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpect(jsonPath("$.success", is(false)));
+            verifyNoInteractions(usageService);
+        }
 
         @Test
         @DisplayName("POST check -> 200 with allowance")

@@ -164,6 +164,9 @@ public class InvitationService {
         } else {
             // Check if a placeholder user exists for this phone or email
             String identityKey = normalizedPhone != null ? normalizedPhone : normalizedEmail;
+            if (identityKey == null) {
+                throw new BadRequestException("Either phone or email is required");
+            }
             IdentityType identityType = normalizedPhone != null ? IdentityType.PHONE : IdentityType.EMAIL;
             User placeholderUser = userRepository.findByIdentityKey(identityKey).orElse(null);
 
@@ -418,6 +421,8 @@ public class InvitationService {
         if (phone == null || phone.isBlank()) return null;
         // Remove all non-digit characters except +
         String cleaned = phone.replaceAll("[^\\d+]", "");
+        // Keep only a leading +
+        cleaned = (cleaned.startsWith("+") ? "+" : "") + cleaned.replace("+", "");
 
         // Ensure + prefix for E.164 format
         if (!cleaned.startsWith("+")) {

@@ -27,6 +27,8 @@ public class IdentifierNormalizer {
     private String normalizePhone(String phone) {
         // Strip everything except digits and leading +
         String cleaned = phone.replaceAll("[^\\d+]", "");
+        // Keep only a leading +
+        cleaned = (cleaned.startsWith("+") ? "+" : "") + cleaned.replace("+", "");
 
         // Phone must include country code (start with +)
         if (!cleaned.startsWith("+")) {

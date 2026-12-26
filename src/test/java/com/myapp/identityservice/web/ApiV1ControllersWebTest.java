@@ -87,13 +87,30 @@ class ApiV1ControllersWebTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success", is(true)))
                     .andExpect(jsonPath("$.data.userId", is("u9")))
-                    .andExpect(jsonPath("$.data.verified", is(false)))
-                    .andExpect(jsonPath("$.data.new", is(true)));
+                    .andExpect(jsonPath("$.data.isVerified", is(false)))
+                    .andExpect(jsonPath("$.data.isNew", is(true)));
 
             ArgumentCaptor<ResolveOrCreateUserRequest> r = ArgumentCaptor.forClass(ResolveOrCreateUserRequest.class);
             verify(placeholderUserService).resolveOrCreate(r.capture(), eq(VIEWER));
             assertEquals(IdentityType.PHONE, r.getValue().getIdentityType());
             assertEquals("Mom", r.getValue().getAliasName());
+        }
+
+        @Test
+        @DisplayName("resolve-or-create emits isNew/isVerified only (matches wow-mobile ResolveOrCreateUserResponse), no verified/new keys")
+        void resolveOrCreateBooleanKeys() throws Exception {
+            when(placeholderUserService.resolveOrCreate(any(), eq(VIEWER)))
+                    .thenReturn(new ResolveOrCreateUserResponse("u9", true, true));
+
+            mockMvc.perform(post("/api/v1/users/resolve-or-create").header("Authorization", TestJwt.user(VIEWER))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"identityKey\":\"+919876543210\",\"identityType\":\"PHONE\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.isVerified", is(true)))
+                    .andExpect(jsonPath("$.data.isNew", is(true)))
+                    .andExpect(jsonPath("$.data.verified").doesNotExist())
+                    .andExpect(jsonPath("$.data.new").doesNotExist())
+                    .andExpect(jsonPath("$.data.length()", is(3)));
         }
 
         @Test

@@ -74,7 +74,7 @@ public class UsageService {
 
         // Check idempotency cache
         if (idempotencyKey != null) {
-            String cachedResult = redisTemplate.opsForValue().get(IDEMPOTENCY_KEY_PREFIX + idempotencyKey);
+            String cachedResult = redisTemplate.opsForValue().get(IDEMPOTENCY_KEY_PREFIX + userId + ":" + idempotencyKey);
             if (cachedResult != null) {
                 logger.info("Returning cached result for idempotency key: {}", idempotencyKey);
                 return parseConsumeResponse(cachedResult);
@@ -131,7 +131,7 @@ public class UsageService {
             if (idempotencyKey != null) {
                 String cacheValue = serializeConsumeResponse(response);
                 redisTemplate.opsForValue().set(
-                        IDEMPOTENCY_KEY_PREFIX + idempotencyKey,
+                        IDEMPOTENCY_KEY_PREFIX + userId + ":" + idempotencyKey,
                         cacheValue,
                         IDEMPOTENCY_TTL_SECONDS,
                         TimeUnit.SECONDS

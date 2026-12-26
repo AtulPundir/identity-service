@@ -1,6 +1,8 @@
 package com.myapp.identityservice.domain;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 
 @Entity
@@ -21,6 +23,7 @@ public class OutboundEvent {
     @Column(name = "event_id", length = 50, nullable = false, unique = true)
     private String eventId;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb", nullable = false)
     private String payload;
 

@@ -18,7 +18,6 @@ import com.myapp.identityservice.repository.UserRepository;
 import com.myapp.identityservice.service.UserService;
 import com.myapp.identityservice.util.CuidGenerator;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -275,8 +274,6 @@ class UserServiceTest {
         }
 
         @Test
-        @Disabled("BUG: UserService.createUser never sets identityKey/identityType (NOT NULL in DB since V4), "
-                + "so POST /internal/users always fails with a constraint violation")
         @DisplayName("Should populate identityKey/identityType (phone preferred, else email)")
         void shouldPopulateIdentityKey() {
             stubNoDuplicates();
@@ -290,8 +287,6 @@ class UserServiceTest {
         }
 
         @Test
-        @Disabled("BUG: email became optional (commit 42c35ea) but createUser still calls existsByEmail(null); "
-                + "Spring Data turns that into 'email IS NULL', so a second user without email gets 409 'email already exists'")
         @DisplayName("Should skip the email duplicate check when email is null")
         void shouldSkipEmailCheckWhenEmailNull() {
             stubNoDuplicates();

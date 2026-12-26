@@ -14,7 +14,6 @@ import com.myapp.identityservice.repository.UserRepository;
 import com.myapp.identityservice.service.UsageService;
 import com.myapp.identityservice.util.CuidGenerator;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -345,7 +344,7 @@ class UsageServiceTest {
         @Test
         @DisplayName("Returns the cached response for a repeated idempotency key without consuming again")
         void shouldReturnCachedResult() {
-            when(valueOperations.get("idempotency:key-1")).thenReturn("100|60|40|false");
+            when(valueOperations.get("idempotency:test-user-id:key-1")).thenReturn("100|60|40|false");
 
             UsageConsumeResponse result = usageService.consumeUsage("test-user-id", 10, "key-1");
 
@@ -369,7 +368,7 @@ class UsageServiceTest {
 
             usageService.consumeUsage("test-user-id", 10, "key-1");
 
-            verify(valueOperations).set("idempotency:key-1", "100|60|40|false", 86400L, TimeUnit.SECONDS);
+            verify(valueOperations).set("idempotency:test-user-id:key-1", "100|60|40|false", 86400L, TimeUnit.SECONDS);
         }
 
         @Test
@@ -483,7 +482,7 @@ class UsageServiceTest {
         @Test
         @DisplayName("Unlimited cached response round-trips through the cache format")
         void shouldParseUnlimitedCachedResponse() {
-            when(valueOperations.get("idempotency:k")).thenReturn("-1|1000|-1|true");
+            when(valueOperations.get("idempotency:test-user-id:k")).thenReturn("-1|1000|-1|true");
 
             UsageConsumeResponse result = usageService.consumeUsage("test-user-id", 1, "k");
 
@@ -493,8 +492,6 @@ class UsageServiceTest {
         }
 
         @Test
-        @Disabled("BUG: UsageService idempotency cache key is 'idempotency:{key}' without the userId, so a key "
-                + "reused by another user returns the first user's numbers and silently skips consumption")
         @DisplayName("Idempotency keys should be scoped per user")
         void idempotencyKeyShouldBeScopedPerUser() {
             lenient().when(valueOperations.get("idempotency:shared-key")).thenReturn("100|60|40|false");

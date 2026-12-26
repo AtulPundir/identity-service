@@ -11,7 +11,6 @@ import com.myapp.identityservice.service.GroupService;
 import com.myapp.identityservice.service.InvitationService;
 import com.myapp.identityservice.support.TestJwt;
 import com.myapp.identityservice.support.WebMvcSecurityTestConfig;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -263,7 +262,9 @@ class GroupControllerWebTest {
         InvitationResponse inv = new InvitationResponse();
         inv.setId("i1");
         inv.setStatus("EXPIRED");
-        when(invitationService.getGroupInvitations("g1")).thenReturn(List.of(inv, inv));
+        InvitationResponse cancelled = new InvitationResponse();
+        cancelled.setId("i2");
+        when(invitationService.getGroupInvitations("g1")).thenReturn(List.of(inv, cancelled));
         when(invitationService.getPendingGroupInvitations("g1")).thenReturn(List.of());
         when(invitationService.cancelInvitation("i1")).thenReturn(inv);
         when(invitationService.cancelInvitation("i2")).thenThrow(new BadRequestException("Can only cancel pending invitations"));
@@ -284,8 +285,6 @@ class GroupControllerWebTest {
     }
 
     @Test
-    @Disabled("BUG: DELETE /groups/{id}/invitations/{invitationId} ignores {id} (GroupController.cancelInvitation "
-            + "passes only invitationId), so an invitation of group A can be cancelled through group B's URL")
     @DisplayName("Cancelling an invitation through another group's URL is rejected")
     void cancelInvitationOfOtherGroup() throws Exception {
         mockMvc.perform(delete("/groups/other-group/invitations/i1").header("Authorization", auth))

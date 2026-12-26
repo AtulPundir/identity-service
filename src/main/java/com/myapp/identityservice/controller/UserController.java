@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -67,6 +68,7 @@ public class UserController {
     public ResponseEntity<ApiResponse<UserResponse>> updateUser(
             @PathVariable String id,
             @Valid @RequestBody UpdateUserRequest request) {
+        requireSelfOrAdmin(id);
         UserResponse user = userService.updateUser(id, request);
         return ResponseEntity.ok(ApiResponse.success(user, "User updated successfully"));
     }
@@ -74,6 +76,7 @@ public class UserController {
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete user (soft delete)")
     public ResponseEntity<ApiResponse<UserResponse>> deleteUser(@PathVariable String id) {
+        requireSelfOrAdmin(id);
         UserResponse user = userService.deleteUser(id);
         return ResponseEntity.ok(ApiResponse.success(user, "User deleted successfully"));
     }
@@ -83,5 +86,11 @@ public class UserController {
     public ResponseEntity<ApiResponse<List<GroupResponse>>> getUserGroups(@PathVariable String id) {
         List<GroupResponse> groups = groupService.getUserGroups(id);
         return ResponseEntity.ok(ApiResponse.success(groups));
+    }
+
+    private void requireSelfOrAdmin(String id) {
+        if (!id.equals(securityUtils.getCurrentUserId()) && !securityUtils.isAdmin()) {
+            throw new AccessDeniedException("You can only modify your own user");
+        }
     }
 }

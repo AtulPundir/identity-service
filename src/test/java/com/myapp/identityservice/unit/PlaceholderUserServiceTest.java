@@ -12,7 +12,6 @@ import com.myapp.identityservice.service.ContactAliasService;
 import com.myapp.identityservice.service.PlaceholderUserService;
 import com.myapp.identityservice.util.IdentifierNormalizer;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -290,8 +289,6 @@ class PlaceholderUserServiceTest {
         }
 
         @Test
-        @Disabled("BUG: resolveOrCreate stores a blank aliasName ('  ') because ResolveOrCreateUserRequest.aliasName "
-                + "is unvalidated, bypassing the @NotBlank rule of POST /api/v1/contacts/alias")
         @DisplayName("Blank alias should not be stored")
         void shouldIgnoreBlankAlias() {
             lenient().when(authServiceClient.resolveOrCreateUser(anyString(), anyString(), any()))

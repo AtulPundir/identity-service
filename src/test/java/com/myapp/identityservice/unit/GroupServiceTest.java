@@ -17,7 +17,6 @@ import com.myapp.identityservice.service.GroupService;
 import com.myapp.identityservice.service.UserService;
 import com.myapp.identityservice.util.CuidGenerator;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -387,8 +386,6 @@ class GroupServiceTest {
         }
 
         @Test
-        @Disabled("BUG: GroupService.createGroupWithUsers/bulkAddUsers pre-check members with the RAW phone "
-                + "but add them with the NORMALISED phone, so phones without '+' bypass duplicate-group detection")
         @DisplayName("Duplicate-group detection should use the normalised phone")
         void duplicateCheckShouldUseNormalisedPhone() {
             CreateGroupWithUsersRequest request = new CreateGroupWithUsersRequest();
@@ -483,7 +480,7 @@ class GroupServiceTest {
             BulkAddUsersResponse result = groupService.bulkAddUsers("test-group-id",
                     bulkRequest("+91 98765 43210", "91-98765-43210", "(91) 98765.43210"), "admin");
 
-            verify(userService, times(3)).findByPhone("+919876543210");
+            verify(userService, times(6)).findByPhone("+919876543210");
             verify(invitationRepository, times(3)).existsPendingInvitation(eq("+919876543210"), eq("test-group-id"), any());
             assertEquals(3, result.getInvited());
         }

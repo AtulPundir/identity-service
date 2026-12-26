@@ -97,7 +97,7 @@ public class PlaceholderUserService {
         }
 
         // Step 3: Save alias if provided
-        if (request.getAliasName() != null && requestingUserId != null) {
+        if (request.getAliasName() != null && !request.getAliasName().isBlank() && requestingUserId != null) {
             contactAliasService.setAliasInternal(requestingUserId, userId, request.getAliasName());
         }
 

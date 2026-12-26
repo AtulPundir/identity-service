@@ -18,7 +18,6 @@ import com.myapp.identityservice.service.InvitationService;
 import com.myapp.identityservice.service.UserService;
 import com.myapp.identityservice.support.TestJwt;
 import com.myapp.identityservice.support.WebMvcSecurityTestConfig;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -391,10 +390,11 @@ class InternalEndpointsWebTest {
     class GetByIdTests {
 
         @Test
-        @DisplayName("Endpoint does not exist in identity-service: no handler, answered with 500 (not even 404)")
+        @DisplayName("Endpoint does not exist in identity-service: unknown route -> 404")
         void notExposed() throws Exception {
             mockMvc.perform(withKey(get("/internal/users/u1")))
-                    .andExpect(status().is5xxServerError());
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.success", is(false)));
             verifyNoInteractions(userRepository, userService);
         }
     }
@@ -459,8 +459,6 @@ class InternalEndpointsWebTest {
         }
 
         @Test
-        @Disabled("BUG: OutboxAdminController.retryEvent throws a plain RuntimeException for an unknown id, "
-                + "which GlobalExceptionHandler turns into 500 instead of 404")
         @DisplayName("POST retry for an unknown event -> 404")
         void retryUnknown() throws Exception {
             mockMvc.perform(withKey(post("/internal/admin/outbox/missing/retry")))
@@ -471,7 +469,7 @@ class InternalEndpointsWebTest {
         @DisplayName("POST retry for an unknown event saves nothing (currently 500, see BUG above)")
         void retryUnknownSavesNothing() throws Exception {
             mockMvc.perform(withKey(post("/internal/admin/outbox/missing/retry")))
-                    .andExpect(status().is5xxServerError());
+                    .andExpect(status().isNotFound());
             verify(outboundEventRepository, never()).save(any());
         }
     }

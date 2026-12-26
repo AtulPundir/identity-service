@@ -2,6 +2,7 @@ package com.myapp.identityservice.client;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
@@ -19,13 +20,24 @@ import java.util.Map;
 public class AuthServiceClient {
 
     private static final Logger logger = LoggerFactory.getLogger(AuthServiceClient.class);
+    private static final String API_KEY_HEADER = "X-API-Key";
 
     private final RestClient restClient;
 
-    public AuthServiceClient(@Value("${app.auth-service.base-url}") String baseUrl) {
-        this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .build();
+    public AuthServiceClient(String baseUrl) {
+        this(baseUrl, null);
+    }
+
+    @Autowired
+    public AuthServiceClient(@Value("${app.auth-service.base-url}") String baseUrl,
+                             @Value("${app.auth-service.api-key}") String apiKey) {
+        RestClient.Builder builder = RestClient.builder()
+                .baseUrl(baseUrl);
+        if (apiKey != null) {
+            // auth-service requires X-API-Key on /internal/**
+            builder.defaultHeader(API_KEY_HEADER, apiKey);
+        }
+        this.restClient = builder.build();
     }
 
     /**

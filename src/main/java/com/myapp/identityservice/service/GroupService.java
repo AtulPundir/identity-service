@@ -91,7 +91,7 @@ public class GroupService {
             // Collect user IDs that will be added to this group
             Set<String> newMemberIds = new HashSet<>();
             for (CreateGroupWithUsersRequest.UserInfo userInfo : request.getUsers()) {
-                User user = userService.findByPhone(userInfo.getPhone());
+                User user = userService.findByPhone(normalizePhone(userInfo.getPhone()));
                 if (user != null) {
                     newMemberIds.add(user.getId());
                 }
@@ -258,7 +258,7 @@ public class GroupService {
 
         // Collect all user IDs that will be added
         for (BulkAddUsersRequest.UserInfo userInfo : request.getUsers()) {
-            User user = userService.findByPhone(userInfo.getPhone());
+            User user = userService.findByPhone(normalizePhone(userInfo.getPhone()));
             if (user != null && user.getStatus() == UserStatus.ACTIVE
                     && !membershipRepository.isUserInGroup(user.getId(), groupId)) {
                 projectedMemberIds.add(user.getId());
@@ -345,7 +345,7 @@ public class GroupService {
 
         // Collect all user IDs that will be added
         for (BulkAddUsersRequest.UserInfo userInfo : request.getUsers()) {
-            User user = userService.findByPhone(userInfo.getPhone());
+            User user = userService.findByPhone(normalizePhone(userInfo.getPhone()));
             if (user != null && user.getStatus() == UserStatus.ACTIVE
                     && !membershipRepository.isUserInGroup(user.getId(), group.getId())) {
                 projectedMemberIds.add(user.getId());
@@ -512,6 +512,8 @@ public class GroupService {
     private String normalizePhone(String phone) {
         // Remove all non-digit characters except +
         String cleaned = phone.replaceAll("[^\\d+]", "");
+        // Keep only a leading +
+        cleaned = (cleaned.startsWith("+") ? "+" : "") + cleaned.replace("+", "");
 
         // Ensure + prefix for E.164 format
         if (!cleaned.startsWith("+")) {

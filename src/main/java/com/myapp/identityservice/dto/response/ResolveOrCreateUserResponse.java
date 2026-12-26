@@ -1,5 +1,7 @@
 package com.myapp.identityservice.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 public class ResolveOrCreateUserResponse {
 
     private String userId;
@@ -17,9 +19,11 @@ public class ResolveOrCreateUserResponse {
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
 
+    @JsonProperty("isVerified")
     public boolean isVerified() { return isVerified; }
     public void setVerified(boolean verified) { isVerified = verified; }
 
+    @JsonProperty("isNew")
     public boolean isNew() { return isNew; }
     public void setNew(boolean isNew) { this.isNew = isNew; }
 }

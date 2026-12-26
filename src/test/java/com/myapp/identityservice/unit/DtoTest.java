@@ -489,8 +489,8 @@ class DtoTest {
 
             JsonNode roc = mapper.readTree(mapper.writeValueAsString(new ResolveOrCreateUserResponse("u", true, false)));
             assertEquals("u", roc.get("userId").asText());
-            assertTrue(roc.get("verified").asBoolean());
-            assertFalse(roc.get("new").asBoolean());
+            assertTrue(roc.get("isVerified").asBoolean());
+            assertFalse(roc.get("isNew").asBoolean());
         }
     }
 }
