@@ -57,17 +57,17 @@ public class BulkAddUsersResponse {
 
     public void addAddedUser(UserResponse user, MembershipResponse membership) {
         this.added++;
-        this.details.added.add(new AddedDetail(user, membership));
+        this.details.added.add(new AddedDetail(UserSummary.from(user), membership));
     }
 
     public void addAlreadyMember(UserResponse user, String message) {
         this.alreadyMembers++;
-        this.details.alreadyMembers.add(new AlreadyMemberDetail(user, message));
+        this.details.alreadyMembers.add(new AlreadyMemberDetail(UserSummary.from(user), message));
     }
 
     public void addCreatedUser(UserResponse user, boolean isVerified) {
         this.created++;
-        this.details.created.add(new CreatedDetail(user, isVerified));
+        this.details.created.add(new CreatedDetail(UserSummary.from(user), isVerified));
     }
 
     public void addInvitedUser(InvitationResponse invitation) {
@@ -127,23 +127,74 @@ public class BulkAddUsersResponse {
         }
     }
 
+    /**
+     * Minimal member projection for bulk responses: just enough for the caller to
+     * render the result. No phone, email, status, or subscription plan — those
+     * leaked other users' PII to anyone who could add members.
+     */
+    public static class UserSummary {
+        private String userId;
+        private String name;
+        private boolean isVerified;
+
+        public UserSummary() {
+        }
+
+        public UserSummary(String userId, String name, boolean isVerified) {
+            this.userId = userId;
+            this.name = name;
+            this.isVerified = isVerified;
+        }
+
+        public static UserSummary from(UserResponse user) {
+            if (user == null) {
+                return null;
+            }
+            return new UserSummary(user.getId(), user.getName(), user.isVerified());
+        }
+
+        public String getUserId() {
+            return userId;
+        }
+
+        public void setUserId(String userId) {
+            this.userId = userId;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public boolean isVerified() {
+            return isVerified;
+        }
+
+        public void setVerified(boolean verified) {
+            isVerified = verified;
+        }
+    }
+
     public static class AddedDetail {
-        private UserResponse user;
+        private UserSummary user;
         private MembershipResponse membership;
 
         public AddedDetail() {
         }
 
-        public AddedDetail(UserResponse user, MembershipResponse membership) {
+        public AddedDetail(UserSummary user, MembershipResponse membership) {
             this.user = user;
             this.membership = membership;
         }
 
-        public UserResponse getUser() {
+        public UserSummary getUser() {
             return user;
         }
 
-        public void setUser(UserResponse user) {
+        public void setUser(UserSummary user) {
             this.user = user;
         }
 
@@ -157,22 +208,22 @@ public class BulkAddUsersResponse {
     }
 
     public static class AlreadyMemberDetail {
-        private UserResponse user;
+        private UserSummary user;
         private String message;
 
         public AlreadyMemberDetail() {
         }
 
-        public AlreadyMemberDetail(UserResponse user, String message) {
+        public AlreadyMemberDetail(UserSummary user, String message) {
             this.user = user;
             this.message = message;
         }
 
-        public UserResponse getUser() {
+        public UserSummary getUser() {
             return user;
         }
 
-        public void setUser(UserResponse user) {
+        public void setUser(UserSummary user) {
             this.user = user;
         }
 
@@ -186,22 +237,22 @@ public class BulkAddUsersResponse {
     }
 
     public static class CreatedDetail {
-        private UserResponse user;
+        private UserSummary user;
         private boolean isVerified;
 
         public CreatedDetail() {
         }
 
-        public CreatedDetail(UserResponse user, boolean isVerified) {
+        public CreatedDetail(UserSummary user, boolean isVerified) {
             this.user = user;
             this.isVerified = isVerified;
         }
 
-        public UserResponse getUser() {
+        public UserSummary getUser() {
             return user;
         }
 
-        public void setUser(UserResponse user) {
+        public void setUser(UserSummary user) {
             this.user = user;
         }
 

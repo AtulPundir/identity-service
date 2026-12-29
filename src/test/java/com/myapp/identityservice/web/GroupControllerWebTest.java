@@ -7,6 +7,7 @@ import com.myapp.identityservice.dto.response.*;
 import com.myapp.identityservice.exception.BadRequestException;
 import com.myapp.identityservice.exception.ConflictException;
 import com.myapp.identityservice.exception.NotFoundException;
+import com.myapp.identityservice.service.GroupAuthorizationService;
 import com.myapp.identityservice.service.GroupService;
 import com.myapp.identityservice.service.InvitationService;
 import com.myapp.identityservice.support.TestJwt;
@@ -47,6 +48,8 @@ class GroupControllerWebTest {
     private GroupService groupService;
     @MockBean
     private InvitationService invitationService;
+    @MockBean
+    private GroupAuthorizationService groupAuthorization;
 
     private final String auth = TestJwt.user(ME);
 
@@ -121,10 +124,12 @@ class GroupControllerWebTest {
     }
 
     @Test
-    @DisplayName("GET /groups passes paging and filters (defaults 1/20)")
+    @DisplayName("GET /groups passes paging and filters (defaults 1/20) scoped to the caller")
     void list() throws Exception {
-        when(groupService.listGroups(1, 20, null, null)).thenReturn(ApiResponse.success(List.of(group("g1")), new PaginationInfo(1, 20, 1)));
-        when(groupService.listGroups(2, 5, false, "p")).thenReturn(ApiResponse.success(List.of(), new PaginationInfo(2, 5, 0)));
+        when(groupService.listGroups(1, 20, null, null, ME, false))
+                .thenReturn(ApiResponse.success(List.of(group("g1")), new PaginationInfo(1, 20, 1)));
+        when(groupService.listGroups(2, 5, false, "p", ME, false))
+                .thenReturn(ApiResponse.success(List.of(), new PaginationInfo(2, 5, 0)));
 
         mockMvc.perform(get("/groups").header("Authorization", auth))
                 .andExpect(status().isOk())
@@ -134,6 +139,17 @@ class GroupControllerWebTest {
                         .param("page", "2").param("limit", "5").param("isActive", "false").param("parentGroupId", "p"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("GET /groups as a platform admin lists all groups (isAdmin=true forwarded)")
+    void listAsAdmin() throws Exception {
+        when(groupService.listGroups(1, 20, null, null, "boss", true))
+                .thenReturn(ApiResponse.success(List.of(group("g1"), group("g2")), new PaginationInfo(1, 20, 2)));
+
+        mockMvc.perform(get("/groups").header("Authorization", TestJwt.admin("boss")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data", hasSize(2)));
     }
 
     @Test
@@ -290,5 +306,74 @@ class GroupControllerWebTest {
         mockMvc.perform(delete("/groups/other-group/invitations/i1").header("Authorization", auth))
                 .andExpect(status().isNotFound());
         verify(invitationService, never()).cancelInvitation(any());
+    }
+
+    @Test
+    @DisplayName("Non-members are masked with 404 on reads; the service is never reached")
+    void nonMemberReadsMaskedAs404() throws Exception {
+        doThrow(NotFoundException.group("g1")).when(groupAuthorization).requireMember("g1");
+
+        mockMvc.perform(get("/groups/g1").header("Authorization", auth))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error", is("Group not found")));
+        mockMvc.perform(get("/groups/g1/members").header("Authorization", auth))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/groups/g1/history").header("Authorization", auth))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/groups/g1/invitations").header("Authorization", auth))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/groups/g1/invitations/pending").header("Authorization", auth))
+                .andExpect(status().isNotFound());
+
+        verifyNoInteractions(groupService, invitationService);
+    }
+
+    @Test
+    @DisplayName("Members who are not the creator get 403 on writes; outsiders get 404")
+    void writesRequireCreator() throws Exception {
+        doThrow(new org.springframework.security.access.AccessDeniedException("Only the group creator can modify this group"))
+                .when(groupAuthorization).requireManager("g1");
+        doThrow(NotFoundException.group("ghost")).when(groupAuthorization).requireManager("ghost");
+
+        mockMvc.perform(patch("/groups/g1").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"d\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error", is("Access denied")));
+        mockMvc.perform(delete("/groups/g1").header("Authorization", auth))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/groups/g1/members").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"userId\":\"u2\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/groups/g1/members/bulk").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"users\":[{\"name\":\"A\",\"phone\":\"+919876543210\"}]}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/groups/g1/members/u2").header("Authorization", auth))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/groups/g1/invitations/i1").header("Authorization", auth))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/groups/ghost").header("Authorization", auth))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error", is("Group not found")));
+
+        verifyNoInteractions(groupService, invitationService);
+    }
+
+    @Test
+    @DisplayName("POST /groups/g1/members/bulk rejects more than 100 users per request")
+    void bulkMembersCapped() throws Exception {
+        StringBuilder users = new StringBuilder();
+        for (int i = 0; i < 101; i++) {
+            if (i > 0) users.append(',');
+            users.append("{\"name\":\"U").append(i).append("\",\"phone\":\"+9198765432").append(String.format("%02d", i % 100)).append("\"}");
+        }
+
+        mockMvc.perform(post("/groups/g1/members/bulk").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"users\":[" + users + "]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error", containsString("At most 100 users")));
+        verifyNoInteractions(groupService);
     }
 }

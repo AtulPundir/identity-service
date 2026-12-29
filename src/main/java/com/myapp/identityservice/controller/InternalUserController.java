@@ -1,7 +1,7 @@
 package com.myapp.identityservice.controller;
 
 import com.myapp.identityservice.domain.User;
-import com.myapp.identityservice.dto.request.BatchResolveRequest;
+import com.myapp.identityservice.dto.request.InternalBatchResolveRequest;
 import com.myapp.identityservice.dto.response.ApiResponse;
 import com.myapp.identityservice.dto.response.BatchResolveResponse;
 import com.myapp.identityservice.dto.response.UserDisplayInfo;
@@ -43,7 +43,9 @@ public class InternalUserController {
     @PostMapping("/batch-resolve")
     @Operation(summary = "Batch resolve user display info (internal, no viewer context)")
     public ResponseEntity<ApiResponse<BatchResolveResponse>> batchResolve(
-            @Valid @RequestBody BatchResolveRequest request) {
+            @Valid @RequestBody InternalBatchResolveRequest request) {
+
+        logger.debug("[batchResolve] requestedIds={}", request.getUserIds().size());
 
         List<User> users = userRepository.findByIdIn(request.getUserIds());
 
@@ -82,7 +84,7 @@ public class InternalUserController {
         // Try phone first if provided
         if (phone != null) {
             String normalizedPhone = normalizePhone(phone);
-            logger.info("[InternalUserController] Looking up user - received phone: '{}', normalized: '{}'", phone, normalizedPhone);
+            logger.debug("[lookup] phone={}", maskKey(normalizedPhone));
 
             // Try exact match first
             var found = userRepository.findByPhone(normalizedPhone);
@@ -92,19 +94,19 @@ public class InternalUserController {
             if (found.isEmpty()) {
                 String digits = normalizedPhone.replaceAll("[^0-9]", "");
                 if (digits.length() == 10) {
-                    logger.info("[InternalUserController] Trying with +91 prefix for 10-digit number");
+                    logger.debug("[lookup] retrying with +91 prefix for 10-digit number");
                     found = userRepository.findByPhone("+91" + digits);
                 }
             }
 
             if (found.isPresent()) {
                 User user = found.get();
-                logger.info("[InternalUserController] User found: id={}, name={}", user.getId(), user.getName());
+                logger.debug("[lookup] user found: id={}", user.getId());
                 return ResponseEntity.ok(ApiResponse.success(
                     new UserLookupResponse(user.getId(), user.getName(), user.isVerified())));
             }
 
-            logger.info("[InternalUserController] No user found for phone: '{}'", normalizedPhone);
+            logger.debug("[lookup] no user found for phone={}", maskKey(normalizedPhone));
             // If phone lookup fails and email is provided, try email
             if (email != null) {
                 return lookupByEmail(email);
@@ -136,6 +138,11 @@ public class InternalUserController {
             normalized = "+" + normalized;
         }
         return normalized;
+    }
+
+    private static String maskKey(String key) {
+        if (key == null || key.length() < 4) return "***";
+        return key.substring(0, 3) + "***" + key.substring(key.length() - 2);
     }
 
     /**

@@ -33,19 +33,25 @@ public class PlaceholderUserService {
     private final IdentifierNormalizer identifierNormalizer;
     private final ContactAliasService contactAliasService;
     private final AuthServiceClient authServiceClient;
+    private final ResolveUsageService resolveUsageService;
 
     public PlaceholderUserService(UserRepository userRepository,
                                    IdentifierNormalizer identifierNormalizer,
                                    ContactAliasService contactAliasService,
-                                   AuthServiceClient authServiceClient) {
+                                   AuthServiceClient authServiceClient,
+                                   ResolveUsageService resolveUsageService) {
         this.userRepository = userRepository;
         this.identifierNormalizer = identifierNormalizer;
         this.contactAliasService = contactAliasService;
         this.authServiceClient = authServiceClient;
+        this.resolveUsageService = resolveUsageService;
     }
 
     @Transactional
     public ResolveOrCreateUserResponse resolveOrCreate(ResolveOrCreateUserRequest request, String requestingUserId) {
+        // Abuse protection: per-caller daily quota against contact enumeration
+        resolveUsageService.recordAndEnforce(requestingUserId);
+
         String normalizedKey = identifierNormalizer.normalize(
                 request.getIdentityKey(), request.getIdentityType());
 
@@ -59,7 +65,7 @@ public class PlaceholderUserService {
 
         String userId = authResponse.userId();
 
-        logger.info("Auth-service resolved user: userId={}, isVerified={}, isNew={}",
+        logger.debug("Auth-service resolved user: userId={}, isVerified={}, isNew={}",
                 userId, authResponse.isVerified(), authResponse.isNew());
 
         // Step 2: Ensure user exists in user_db with the SAME ID from auth-service

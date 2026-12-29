@@ -37,19 +37,22 @@ public class GroupService {
     private final UserRepository userRepository;
     private final UserService userService;
     private final CuidGenerator cuidGenerator;
+    private final GroupAuthorizationService groupAuthorization;
 
     public GroupService(UserGroupRepository groupRepository,
                        UserGroupMembershipRepository membershipRepository,
                        GroupInvitationRepository invitationRepository,
                        UserRepository userRepository,
                        UserService userService,
-                       CuidGenerator cuidGenerator) {
+                       CuidGenerator cuidGenerator,
+                       GroupAuthorizationService groupAuthorization) {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.invitationRepository = invitationRepository;
         this.userRepository = userRepository;
         this.userService = userService;
         this.cuidGenerator = cuidGenerator;
+        this.groupAuthorization = groupAuthorization;
     }
 
     @Transactional
@@ -110,12 +113,19 @@ public class GroupService {
         return new CreateGroupWithUsersResponse(groupResponse, usersResponse);
     }
 
+    /**
+     * List groups visible to the caller. Regular users only see groups they currently
+     * belong to (or created); platform ADMINs retain the full list.
+     */
     @Transactional(readOnly = true)
-    public ApiResponse<List<GroupResponse>> listGroups(int page, int limit, Boolean isActive, String parentGroupId) {
+    public ApiResponse<List<GroupResponse>> listGroups(int page, int limit, Boolean isActive, String parentGroupId,
+                                                       String callerUserId, boolean isAdmin) {
         Pageable pageable = PageRequest.of(page - 1, limit);
 
         Page<UserGroup> groupPage;
-        if (isActive != null && parentGroupId != null) {
+        if (!isAdmin) {
+            groupPage = groupRepository.findVisibleToUserOrderByCreatedAtDesc(callerUserId, isActive, parentGroupId, pageable);
+        } else if (isActive != null && parentGroupId != null) {
             groupPage = groupRepository.findByIsActiveAndParentGroupIdOrderByCreatedAtDesc(isActive, parentGroupId, pageable);
         } else if (isActive != null) {
             groupPage = groupRepository.findByIsActiveOrderByCreatedAtDesc(isActive, pageable);
@@ -290,6 +300,14 @@ public class GroupService {
                 UserGroup group = groupRepository.findById(groupId).orElse(null);
 
                 if (group == null) {
+                    response.addGroupResult(BulkAddUsersToGroupsResponse.GroupResult.failure(
+                            groupId, "Group not found"));
+                    continue;
+                }
+
+                // Only the group's creator (or a platform ADMIN) may add members.
+                // Masked as "Group not found" so callers cannot probe foreign group ids.
+                if (!groupAuthorization.canManage(group, performedBy)) {
                     response.addGroupResult(BulkAddUsersToGroupsResponse.GroupResult.failure(
                             groupId, "Group not found"));
                     continue;

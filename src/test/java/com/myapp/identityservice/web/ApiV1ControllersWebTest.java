@@ -76,7 +76,7 @@ class ApiV1ControllersWebTest {
     class PlaceholderTests {
 
         @Test
-        @DisplayName("resolve-or-create passes the request and the caller's userId; returns userId/verified/new")
+        @DisplayName("resolve-or-create passes the request and the caller's userId; returns only userId")
         void resolveOrCreate() throws Exception {
             when(placeholderUserService.resolveOrCreate(any(), eq(VIEWER)))
                     .thenReturn(new ResolveOrCreateUserResponse("u9", false, true));
@@ -86,9 +86,7 @@ class ApiV1ControllersWebTest {
                             .content("{\"identityKey\":\"+91 98765 43210\",\"identityType\":\"PHONE\",\"aliasName\":\"Mom\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.success", is(true)))
-                    .andExpect(jsonPath("$.data.userId", is("u9")))
-                    .andExpect(jsonPath("$.data.isVerified", is(false)))
-                    .andExpect(jsonPath("$.data.isNew", is(true)));
+                    .andExpect(jsonPath("$.data.userId", is("u9")));
 
             ArgumentCaptor<ResolveOrCreateUserRequest> r = ArgumentCaptor.forClass(ResolveOrCreateUserRequest.class);
             verify(placeholderUserService).resolveOrCreate(r.capture(), eq(VIEWER));
@@ -97,8 +95,8 @@ class ApiV1ControllersWebTest {
         }
 
         @Test
-        @DisplayName("resolve-or-create emits isNew/isVerified only (matches wow-mobile ResolveOrCreateUserResponse), no verified/new keys")
-        void resolveOrCreateBooleanKeys() throws Exception {
+        @DisplayName("resolve-or-create never leaks isVerified/isNew to the client (registration-status enumeration)")
+        void resolveOrCreateExposesOnlyUserId() throws Exception {
             when(placeholderUserService.resolveOrCreate(any(), eq(VIEWER)))
                     .thenReturn(new ResolveOrCreateUserResponse("u9", true, true));
 
@@ -106,11 +104,27 @@ class ApiV1ControllersWebTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"identityKey\":\"+919876543210\",\"identityType\":\"PHONE\"}"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.isVerified", is(true)))
-                    .andExpect(jsonPath("$.data.isNew", is(true)))
+                    .andExpect(jsonPath("$.data.userId", is("u9")))
+                    .andExpect(jsonPath("$.data.isVerified").doesNotExist())
+                    .andExpect(jsonPath("$.data.isNew").doesNotExist())
                     .andExpect(jsonPath("$.data.verified").doesNotExist())
                     .andExpect(jsonPath("$.data.new").doesNotExist())
-                    .andExpect(jsonPath("$.data.length()", is(3)));
+                    .andExpect(jsonPath("$.data.length()", is(1)));
+        }
+
+        @Test
+        @DisplayName("resolve-or-create over the daily quota -> generic 429 without limit details")
+        void resolveOrCreateQuotaExceeded() throws Exception {
+            when(placeholderUserService.resolveOrCreate(any(), eq(VIEWER)))
+                    .thenThrow(new com.myapp.identityservice.exception.TooManyRequestsException());
+
+            mockMvc.perform(post("/api/v1/users/resolve-or-create").header("Authorization", TestJwt.user(VIEWER))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"identityKey\":\"+919876543210\",\"identityType\":\"PHONE\"}"))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.success", is(false)))
+                    .andExpect(jsonPath("$.error", is("Too many requests")))
+                    .andExpect(jsonPath("$.details").doesNotExist());
         }
 
         @Test
@@ -170,6 +184,20 @@ class ApiV1ControllersWebTest {
             mockMvc.perform(post("/api/v1/users/batch-resolve").header("Authorization", TestJwt.user(VIEWER))
                             .contentType(MediaType.APPLICATION_JSON).content("{\"userIds\":[]}"))
                     .andExpect(status().isBadRequest());
+            verifyNoInteractions(batchResolveService);
+        }
+
+        @Test
+        @DisplayName("batch-resolve with more than 100 ids -> 400 (user enumeration cap)")
+        void batchResolveCapped() throws Exception {
+            String ids = java.util.stream.IntStream.range(0, 101)
+                    .mapToObj(i -> "\"u" + i + "\"")
+                    .collect(java.util.stream.Collectors.joining(","));
+
+            mockMvc.perform(post("/api/v1/users/batch-resolve").header("Authorization", TestJwt.user(VIEWER))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"userIds\":[" + ids + "]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error", containsString("At most 100 user IDs")));
             verifyNoInteractions(batchResolveService);
         }
     }

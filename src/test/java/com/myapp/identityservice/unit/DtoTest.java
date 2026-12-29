@@ -152,7 +152,7 @@ class DtoTest {
         }
 
         @Test
-        @DisplayName("BatchResolveRequest: userIds must be non-empty")
+        @DisplayName("BatchResolveRequest: userIds must be non-empty and at most 100")
         void batchResolve() {
             BatchResolveRequest r = new BatchResolveRequest();
             assertEquals(Set.of("userIds"), invalidFields(r));
@@ -160,6 +160,10 @@ class DtoTest {
             assertEquals(Set.of("User IDs list is required"), messages(r));
             r.setUserIds(List.of("u1"));
             assertTrue(invalidFields(r).isEmpty());
+            r.setUserIds(java.util.stream.IntStream.range(0, 100).mapToObj(i -> "u" + i).toList());
+            assertTrue(invalidFields(r).isEmpty());
+            r.setUserIds(java.util.stream.IntStream.range(0, 101).mapToObj(i -> "u" + i).toList());
+            assertEquals(Set.of("userIds"), invalidFields(r));
         }
 
         @Test
@@ -212,7 +216,7 @@ class DtoTest {
         }
 
         @Test
-        @DisplayName("BulkAddUsersRequest: users non-empty; nested name/phone validated")
+        @DisplayName("BulkAddUsersRequest: users non-empty, at most 100; nested name/phone validated")
         void bulkAdd() {
             BulkAddUsersRequest r = new BulkAddUsersRequest();
             assertEquals(Set.of("users"), invalidFields(r));
@@ -221,6 +225,16 @@ class DtoTest {
             u.setPhone("+0123");
             r.setUsers(List.of(u));
             assertEquals(Set.of("users[0].phone"), invalidFields(r));
+
+            List<BulkAddUsersRequest.UserInfo> many = new java.util.ArrayList<>();
+            for (int i = 0; i < 101; i++) {
+                BulkAddUsersRequest.UserInfo info = new BulkAddUsersRequest.UserInfo();
+                info.setName("N" + i);
+                info.setPhone("+919876543210");
+                many.add(info);
+            }
+            r.setUsers(many);
+            assertEquals(Set.of("users"), invalidFields(r));
         }
 
         @Test
@@ -491,6 +505,11 @@ class DtoTest {
             assertEquals("u", roc.get("userId").asText());
             assertTrue(roc.get("isVerified").asBoolean());
             assertFalse(roc.get("isNew").asBoolean());
+
+            // client-facing resolve response carries only the userId
+            JsonNode slim = mapper.readTree(mapper.writeValueAsString(new ResolvedUserResponse("u")));
+            assertEquals("u", slim.get("userId").asText());
+            assertEquals(1, slim.size());
         }
     }
 }

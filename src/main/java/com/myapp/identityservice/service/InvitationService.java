@@ -120,7 +120,8 @@ public class InvitationService {
         String normalizedEmail = normalizeEmail(request.getEmail());
         String normalizedPhone = normalizePhone(request.getPhone());
 
-        logger.info("Onboarding: Received phone='{}', normalized='{}'", request.getPhone(), normalizedPhone);
+        logger.debug("Onboarding: Received phone={}, normalized={}",
+                maskIdentifier(request.getPhone()), maskIdentifier(normalizedPhone));
 
         // Check if user already exists (idempotency)
         User existingUser = userRepository.findByAuthUserId(request.getAuthUserId()).orElse(null);
@@ -132,6 +133,17 @@ public class InvitationService {
             // User already exists - this is a repeat login, ensure invariants hold
             user = existingUser;
             boolean needsSave = false;
+            boolean nameChanged = false;
+
+            // The registering person's own chosen name (from auth-service) overwrites
+            // any placeholder-seeded name (e.g. a contact alias another user supplied
+            // via resolve-or-create). Auth-service is the source of truth for names.
+            if (request.getName() != null && !request.getName().isBlank()
+                    && !request.getName().equals(user.getName())) {
+                user.setName(request.getName());
+                nameChanged = true;
+                needsSave = true;
+            }
 
             // Backfill identity fields if missing
             if (user.getIdentityKey() == null) {
@@ -159,6 +171,10 @@ public class InvitationService {
 
             if (needsSave) {
                 user = userRepository.save(user);
+            }
+            if (nameChanged) {
+                eventPublisher.publishUserNameUpdated(
+                        user.getId(), user.getName(), user.getUpdatedAt().toEpochMilli());
             }
             logger.info("Onboarding: User already exists, invariants enforced: authUserId={}", request.getAuthUserId());
         } else {

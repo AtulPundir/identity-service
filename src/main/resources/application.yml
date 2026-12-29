@@ -96,12 +96,17 @@ app:
   cors:
     origin: ${CORS_ORIGIN:*}
 
-# Actuator endpoints
+# Abuse protection
+identity:
+  resolve:
+    daily-limit: ${RESOLVE_DAILY_LIMIT:300}
+
+# Actuator endpoints (only /actuator/health is public; the rest requires auth)
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info
   endpoint:
     health:
       show-details: when_authorized
@@ -122,7 +127,7 @@ springdoc:
 logging:
   level:
     root: INFO
-    com.myapp.identityservice: DEBUG
+    com.myapp.identityservice: INFO
     org.springframework.security: INFO
     org.hibernate.SQL: WARN
   pattern:
@@ -150,6 +155,18 @@ spring:
   config:
     activate:
       on-profile: production
+
+server:
+  error:
+    include-message: never
+    include-binding-errors: never
+
+# No API docs on internet-exposed deployments
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
 logging:
   level:

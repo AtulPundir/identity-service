@@ -53,6 +53,10 @@ public interface UserRepository extends JpaRepository<User, String> {
     @Query("SELECT CASE WHEN COUNT(u) > 0 THEN true ELSE false END FROM User u WHERE u.email = :email AND u.id <> :id")
     boolean existsByEmailAndIdNot(@Param("email") String email, @Param("id") String id);
 
+    @Query("SELECT CASE WHEN COUNT(u) > 0 THEN true ELSE false END FROM User u " +
+           "WHERE LOWER(u.email) = LOWER(:email) AND u.id <> :id")
+    boolean existsByEmailIgnoreCaseAndIdNot(@Param("email") String email, @Param("id") String id);
+
     // Invariant check queries
     @Query("SELECT COUNT(u) FROM User u WHERE u.isVerified = true AND u.authUserId IS NULL")
     long countVerifiedWithoutAuthUserId();

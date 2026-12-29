@@ -6,6 +6,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -16,11 +18,14 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Collections;
 
 @Component
 public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
+    private static final Logger log = LoggerFactory.getLogger(ApiKeyAuthenticationFilter.class);
     private static final String API_KEY_HEADER = "X-API-Key";
 
     private final String subscriptionServiceApiKey;
@@ -34,6 +39,11 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
         this.subscriptionServiceApiKey = subscriptionServiceApiKey;
         this.internalApiKey = internalApiKey;
         this.objectMapper = objectMapper;
+
+        if (subscriptionServiceApiKey != null && subscriptionServiceApiKey.equals(internalApiKey)) {
+            log.warn("INTERNAL_API_KEY is not configured separately; /internal/** falls back to the "
+                    + "subscription-service API key. Configure a dedicated internal API key in production.");
+        }
     }
 
     @Override
@@ -62,7 +72,7 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (!apiKey.equals(expectedKey)) {
+        if (!constantTimeEquals(apiKey, expectedKey)) {
             sendErrorResponse(response, HttpServletResponse.SC_UNAUTHORIZED, "Invalid API key");
             return;
         }
@@ -76,6 +86,18 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * Compares API keys in constant time to prevent timing side channels.
+     */
+    private static boolean constantTimeEquals(String provided, String expected) {
+        if (provided == null || expected == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                provided.getBytes(StandardCharsets.UTF_8),
+                expected.getBytes(StandardCharsets.UTF_8));
     }
 
     private void sendErrorResponse(HttpServletResponse response, int status, String message) throws IOException {

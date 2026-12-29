@@ -37,7 +37,8 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/health", "/actuator/**", "/swagger-ui/**", "/v3/api-docs/**", "/").permitAll()
+                // Only the health probe is public; every other actuator endpoint requires auth
+                .requestMatchers("/health", "/actuator/health", "/swagger-ui/**", "/v3/api-docs/**", "/").permitAll()
                 .requestMatchers("/webhooks/**").hasRole("SERVICE")
                 .requestMatchers("/internal/**").hasRole("SERVICE")
                 .anyRequest().authenticated()

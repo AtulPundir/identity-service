@@ -29,6 +29,14 @@ public class JwtTokenProvider {
                     .parseSignedClaims(token)
                     .getPayload();
 
+            // Only access tokens may authenticate API calls. Refresh tokens (and legacy
+            // tokens without a type claim) are rejected; alpha users re-login.
+            String tokenType = claims.get("type", String.class);
+            if (!"access".equals(tokenType)) {
+                logger.warn("JWT token rejected: missing or non-access 'type' claim");
+                throw new JwtAuthenticationException("Invalid token");
+            }
+
             String userId = claims.get("userId", String.class);
             String phone = claims.get("phone", String.class);
             String role = claims.get("role", String.class);

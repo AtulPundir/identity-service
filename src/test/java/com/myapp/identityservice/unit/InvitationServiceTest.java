@@ -37,6 +37,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
@@ -358,6 +359,7 @@ class InvitationServiceTest {
         @DisplayName("Should be idempotent - return existing user on retry without saving")
         void shouldBeIdempotentOnRetry() {
             OnboardUserRequest request = onboardRequest("test-auth-user-id", "test@example.com", "+1234567890");
+            request.setName("Test User"); // unchanged name: nothing to overwrite
 
             when(userRepository.findByAuthUserId("test-auth-user-id")).thenReturn(Optional.of(testUser));
             stubNoPendingInvitations();
@@ -369,6 +371,43 @@ class InvitationServiceTest {
             assertEquals("test-user-id", result.getUser().getId());
             verify(userRepository, never()).save(any());
             verify(userRepository, never()).findByIdentityKey(any());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        @DisplayName("Registration overwrites a placeholder-seeded name with the user's own chosen name " +
+                "and publishes USER_NAME_UPDATED")
+        void shouldOverwritePlaceholderSeededName() {
+            // Another user's contact alias seeded this name via resolve-or-create
+            testUser.setName("Mom (ghost name)");
+            OnboardUserRequest request = onboardRequest("test-auth-user-id", "test@example.com", "+1234567890");
+            request.setName("Real Name");
+
+            when(userRepository.findByAuthUserId("test-auth-user-id")).thenReturn(Optional.of(testUser));
+            stubUserSave();
+            stubNoPendingInvitations();
+
+            invitationService.onboardUser(request);
+
+            assertEquals("Real Name", testUser.getName());
+            verify(userRepository).save(testUser);
+            verify(eventPublisher).publishUserNameUpdated(eq("test-user-id"), eq("Real Name"), anyLong());
+        }
+
+        @Test
+        @DisplayName("A blank onboarding name never clears the existing name")
+        void shouldIgnoreBlankNameOnRepeatOnboarding() {
+            OnboardUserRequest request = onboardRequest("test-auth-user-id", "test@example.com", "+1234567890");
+            request.setName("   ");
+
+            when(userRepository.findByAuthUserId("test-auth-user-id")).thenReturn(Optional.of(testUser));
+            stubNoPendingInvitations();
+
+            invitationService.onboardUser(request);
+
+            assertEquals("Test User", testUser.getName());
+            verify(userRepository, never()).save(any());
+            verifyNoInteractions(eventPublisher);
         }
 
         @Test

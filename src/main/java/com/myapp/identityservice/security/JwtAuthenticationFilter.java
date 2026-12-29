@@ -92,7 +92,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private boolean isPublicEndpoint(String path) {
         return path.equals("/health") ||
-               path.startsWith("/actuator") ||
+               path.equals("/actuator/health") ||
                path.startsWith("/swagger") ||
                path.startsWith("/v3/api-docs") ||
                path.equals("/");

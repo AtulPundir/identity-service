@@ -164,14 +164,14 @@ public class UserService {
         }
 
         if (request.getEmail() != null && !request.getEmail().equals(user.getEmail())) {
-            if (userRepository.existsByEmailAndIdNot(request.getEmail(), id)) {
+            // Case-insensitive uniqueness: an email bound to another user must be
+            // rejected regardless of casing. Changing only the casing of one's own
+            // email skips the check.
+            if (!request.getEmail().equalsIgnoreCase(user.getEmail())
+                    && userRepository.existsByEmailIgnoreCaseAndIdNot(request.getEmail(), id)) {
                 throw ConflictException.emailInUse();
             }
             user.setEmail(request.getEmail());
-        }
-
-        if (request.getStatus() != null) {
-            user.setStatus(request.getStatus());
         }
 
         User savedUser = userRepository.save(user);

@@ -39,6 +39,7 @@ import java.util.Optional;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -275,6 +276,21 @@ class InternalEndpointsWebTest {
                         .andExpect(jsonPath("$.error", containsString("User IDs list is required")));
             }
             verifyNoInteractions(userRepository);
+        }
+
+        @Test
+        @DisplayName("The internal endpoint is NOT capped at 100 ids (backend reconciliation jobs)")
+        void notCapped() throws Exception {
+            when(userRepository.findByIdIn(anyList())).thenReturn(List.of());
+
+            String ids = java.util.stream.IntStream.range(0, 150)
+                    .mapToObj(i -> "\"u" + i + "\"")
+                    .collect(java.util.stream.Collectors.joining(","));
+
+            mockMvc.perform(withKey(post("/internal/users/batch-resolve")).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"userIds\":[" + ids + "]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success", is(true)));
         }
     }
 

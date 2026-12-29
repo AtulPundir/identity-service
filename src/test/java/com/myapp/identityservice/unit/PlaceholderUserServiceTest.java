@@ -7,9 +7,11 @@ import com.myapp.identityservice.domain.User;
 import com.myapp.identityservice.domain.UserStatus;
 import com.myapp.identityservice.dto.request.ResolveOrCreateUserRequest;
 import com.myapp.identityservice.dto.response.ResolveOrCreateUserResponse;
+import com.myapp.identityservice.exception.TooManyRequestsException;
 import com.myapp.identityservice.repository.UserRepository;
 import com.myapp.identityservice.service.ContactAliasService;
 import com.myapp.identityservice.service.PlaceholderUserService;
+import com.myapp.identityservice.service.ResolveUsageService;
 import com.myapp.identityservice.util.IdentifierNormalizer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,12 +44,16 @@ class PlaceholderUserServiceTest {
     @Mock
     private AuthServiceClient authServiceClient;
 
+    @Mock
+    private ResolveUsageService resolveUsageService;
+
     private PlaceholderUserService service;
 
     @BeforeEach
     void setUp() {
         // real normalizer: phone/email normalisation is part of the behaviour under test
-        service = new PlaceholderUserService(userRepository, new IdentifierNormalizer(), contactAliasService, authServiceClient);
+        service = new PlaceholderUserService(userRepository, new IdentifierNormalizer(),
+                contactAliasService, authServiceClient, resolveUsageService);
     }
 
     private static ResolveOrCreateUserRequest request(String key, IdentityType type, String alias) {
@@ -297,6 +303,38 @@ class PlaceholderUserServiceTest {
             service.resolveOrCreate(request("+919876543210", IdentityType.PHONE, "   "), "viewer");
 
             verifyNoInteractions(contactAliasService);
+        }
+    }
+
+    @Nested
+    @DisplayName("Daily quota")
+    class QuotaTests {
+
+        @Test
+        @DisplayName("Every call is counted against the requesting user before anything else happens")
+        void shouldCountEveryCall() {
+            User existing = new User();
+            existing.setId("auth-id");
+            existing.setAuthUserId("auth-id");
+            existing.setIdentityKey("+919876543210");
+            when(authServiceClient.resolveOrCreateUser(anyString(), anyString(), any()))
+                    .thenReturn(auth("auth-id", false, false, null));
+            when(userRepository.findById("auth-id")).thenReturn(Optional.of(existing));
+
+            service.resolveOrCreate(request("+919876543210", IdentityType.PHONE, null), "viewer");
+
+            verify(resolveUsageService).recordAndEnforce("viewer");
+        }
+
+        @Test
+        @DisplayName("Over the quota -> 429 and NO auth-service call, lookup or write")
+        void shouldRejectOverQuotaBeforeAnyWork() {
+            doThrow(new TooManyRequestsException()).when(resolveUsageService).recordAndEnforce("abuser");
+
+            assertThrows(TooManyRequestsException.class, () -> service.resolveOrCreate(
+                    request("+919876543210", IdentityType.PHONE, "Mom"), "abuser"));
+
+            verifyNoInteractions(authServiceClient, userRepository, contactAliasService);
         }
     }
 }

@@ -50,13 +50,28 @@ public final class TestJwt {
         return "Bearer " + Jwts.builder()
                 .claim("phone", "+911111111111")
                 .claim("role", "USER")
+                .claim("type", "access")
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + 3_600_000L))
                 .signWith(key)
                 .compact();
     }
 
+    /** Legacy token without the auth-service 'type' claim (pre-alpha tokens). */
+    public static String withoutType(String userId) {
+        return "Bearer " + token(userId, "+911111111111", "USER", SECRET, 3_600_000L, null);
+    }
+
+    /** Refresh token: valid signature but type=refresh, must never authenticate API calls. */
+    public static String refreshToken(String userId) {
+        return "Bearer " + token(userId, "+911111111111", "USER", SECRET, 3_600_000L, "refresh");
+    }
+
     public static String token(String userId, String phone, String role, String secret, long ttlMillis) {
+        return token(userId, phone, role, secret, ttlMillis, "access");
+    }
+
+    public static String token(String userId, String phone, String role, String secret, long ttlMillis, String type) {
         SecretKey key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         long now = System.currentTimeMillis();
         JwtBuilder builder = Jwts.builder()
@@ -66,6 +81,7 @@ public final class TestJwt {
         if (userId != null) builder.claim("userId", userId);
         if (phone != null) builder.claim("phone", phone);
         if (role != null) builder.claim("role", role);
+        if (type != null) builder.claim("type", type);
         return builder.compact();
     }
 }

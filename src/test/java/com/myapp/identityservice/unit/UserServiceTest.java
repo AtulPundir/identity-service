@@ -493,7 +493,7 @@ class UserServiceTest {
             assertEquals("test@example.com", result.getEmail());
             assertEquals(UserStatus.ACTIVE, result.getStatus());
             verify(userRepository).save(testUser);
-            verify(userRepository, never()).existsByEmailAndIdNot(any(), any());
+            verify(userRepository, never()).existsByEmailIgnoreCaseAndIdNot(any(), any());
             verifyNoInteractions(eventPublisher);
         }
 
@@ -502,7 +502,7 @@ class UserServiceTest {
         void shouldUpdateUserEmailSuccessfully() {
             UpdateUserRequest request = new UpdateUserRequest();
             request.setEmail("updated@example.com");
-            when(userRepository.existsByEmailAndIdNot("updated@example.com", "test-user-id")).thenReturn(false);
+            when(userRepository.existsByEmailIgnoreCaseAndIdNot("updated@example.com", "test-user-id")).thenReturn(false);
 
             UserResponse result = userService.updateUser("test-user-id", request);
 
@@ -518,7 +518,19 @@ class UserServiceTest {
 
             userService.updateUser("test-user-id", request);
 
-            verify(userRepository, never()).existsByEmailAndIdNot(any(), any());
+            verify(userRepository, never()).existsByEmailIgnoreCaseAndIdNot(any(), any());
+        }
+
+        @Test
+        @DisplayName("Changing only the casing of one's own email skips the check and saves")
+        void shouldAllowCaseChangeOfOwnEmail() {
+            UpdateUserRequest request = new UpdateUserRequest();
+            request.setEmail("Test@Example.COM");
+
+            UserResponse result = userService.updateUser("test-user-id", request);
+
+            assertEquals("Test@Example.COM", result.getEmail());
+            verify(userRepository, never()).existsByEmailIgnoreCaseAndIdNot(any(), any());
         }
 
         @Test
@@ -526,7 +538,7 @@ class UserServiceTest {
         void shouldThrowExceptionWhenUpdatingToExistingEmail() {
             UpdateUserRequest request = new UpdateUserRequest();
             request.setEmail("existing@example.com");
-            when(userRepository.existsByEmailAndIdNot("existing@example.com", "test-user-id")).thenReturn(true);
+            when(userRepository.existsByEmailIgnoreCaseAndIdNot("existing@example.com", "test-user-id")).thenReturn(true);
 
             ConflictException ex = assertThrows(ConflictException.class,
                     () -> userService.updateUser("test-user-id", request));
@@ -536,30 +548,29 @@ class UserServiceTest {
         }
 
         @Test
-        @DisplayName("Should update user status successfully")
-        void shouldUpdateUserStatusSuccessfully() {
+        @DisplayName("An email bound to another user is rejected regardless of casing")
+        void shouldRejectExistingEmailCaseInsensitively() {
             UpdateUserRequest request = new UpdateUserRequest();
-            request.setStatus(UserStatus.INACTIVE);
+            request.setEmail("EXISTING@Example.com");
+            when(userRepository.existsByEmailIgnoreCaseAndIdNot("EXISTING@Example.com", "test-user-id")).thenReturn(true);
 
-            UserResponse result = userService.updateUser("test-user-id", request);
-
-            assertEquals(UserStatus.INACTIVE, result.getStatus());
+            assertThrows(ConflictException.class, () -> userService.updateUser("test-user-id", request));
+            verify(userRepository, never()).save(any());
         }
 
         @Test
-        @DisplayName("Should update name, email and status together")
+        @DisplayName("Should update name and email together (status is no longer client-settable)")
         void shouldUpdateAllFields() {
             UpdateUserRequest request = new UpdateUserRequest();
             request.setName("N");
             request.setEmail("n@example.com");
-            request.setStatus(UserStatus.DELETED);
-            when(userRepository.existsByEmailAndIdNot("n@example.com", "test-user-id")).thenReturn(false);
+            when(userRepository.existsByEmailIgnoreCaseAndIdNot("n@example.com", "test-user-id")).thenReturn(false);
 
             UserResponse result = userService.updateUser("test-user-id", request);
 
             assertEquals("N", result.getName());
             assertEquals("n@example.com", result.getEmail());
-            assertEquals(UserStatus.DELETED, result.getStatus());
+            assertEquals(UserStatus.ACTIVE, result.getStatus());
             verify(eventPublisher).publishUserNameUpdated(eq("test-user-id"), eq("N"), anyLong());
         }
 

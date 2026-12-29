@@ -11,6 +11,7 @@ import java.util.List;
 public class BulkAddUsersRequest {
 
     @NotEmpty(message = "Users list cannot be empty")
+    @Size(max = 100, message = "At most 100 users can be added per request")
     @Valid
     private List<UserInfo> users;
 

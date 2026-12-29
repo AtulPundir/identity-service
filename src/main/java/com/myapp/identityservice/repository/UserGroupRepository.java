@@ -37,6 +37,27 @@ public interface UserGroupRepository extends JpaRepository<UserGroup, String> {
     @Query("SELECT g FROM UserGroup g ORDER BY g.createdAt DESC")
     Page<UserGroup> findAllOrderByCreatedAtDesc(Pageable pageable);
 
+    /**
+     * Groups visible to a regular user: groups the user created, plus groups where the
+     * user's latest membership action is ADDED (i.e. current members). Optional
+     * isActive / parentGroupId filters mirror the admin listing.
+     */
+    @Query("SELECT g FROM UserGroup g WHERE " +
+           "(:isActive IS NULL OR g.isActive = :isActive) AND " +
+           "(:parentGroupId IS NULL OR g.parentGroup.id = :parentGroupId) AND " +
+           "(g.createdBy = :userId OR EXISTS (" +
+           "    SELECT 1 FROM UserGroupMembership m " +
+           "    WHERE m.group.id = g.id AND m.user.id = :userId " +
+           "    AND m.action = com.myapp.identityservice.domain.GroupMembershipAction.ADDED " +
+           "    AND m.createdAt = (SELECT MAX(m2.createdAt) FROM UserGroupMembership m2 " +
+           "                       WHERE m2.group.id = g.id AND m2.user.id = :userId))) " +
+           "ORDER BY g.createdAt DESC")
+    Page<UserGroup> findVisibleToUserOrderByCreatedAtDesc(
+            @Param("userId") String userId,
+            @Param("isActive") Boolean isActive,
+            @Param("parentGroupId") String parentGroupId,
+            Pageable pageable);
+
     @Query("SELECT g FROM UserGroup g LEFT JOIN FETCH g.parentGroup WHERE g.id = :id")
     Optional<UserGroup> findByIdWithParent(@Param("id") String id);
 

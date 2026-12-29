@@ -5,10 +5,10 @@ import com.myapp.identityservice.dto.request.ResolveOrCreateUserRequest;
 import com.myapp.identityservice.dto.response.ApiResponse;
 import com.myapp.identityservice.dto.response.BatchResolveResponse;
 import com.myapp.identityservice.dto.response.ResolveOrCreateUserResponse;
+import com.myapp.identityservice.dto.response.ResolvedUserResponse;
 import com.myapp.identityservice.security.SecurityUtils;
 import com.myapp.identityservice.service.BatchResolveService;
 import com.myapp.identityservice.service.PlaceholderUserService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,39 +27,31 @@ public class PlaceholderUserController {
     private final PlaceholderUserService placeholderUserService;
     private final BatchResolveService batchResolveService;
     private final SecurityUtils securityUtils;
-    private final ObjectMapper objectMapper;
 
     public PlaceholderUserController(PlaceholderUserService placeholderUserService,
                                       BatchResolveService batchResolveService,
-                                      SecurityUtils securityUtils,
-                                      ObjectMapper objectMapper) {
+                                      SecurityUtils securityUtils) {
         this.placeholderUserService = placeholderUserService;
         this.batchResolveService = batchResolveService;
         this.securityUtils = securityUtils;
-        this.objectMapper = objectMapper;
     }
 
     @PostMapping("/resolve-or-create")
     @Operation(summary = "Resolve existing user or create a placeholder for a phone/email")
-    public ResponseEntity<ApiResponse<ResolveOrCreateUserResponse>> resolveOrCreate(
+    public ResponseEntity<ApiResponse<ResolvedUserResponse>> resolveOrCreate(
             @Valid @RequestBody ResolveOrCreateUserRequest request) {
         String currentUserId = securityUtils.getCurrentUserId();
 
-        try {
-            logger.info("[resolveOrCreate] userId={}, request={}", currentUserId, objectMapper.writeValueAsString(request));
-        } catch (Exception e) {
-            logger.info("[resolveOrCreate] userId={}, request=(serialization failed)", currentUserId);
-        }
+        logger.debug("[resolveOrCreate] userId={}, identityType={}, identityKey={}",
+                currentUserId, request.getIdentityType(), maskKey(request.getIdentityKey()));
 
         ResolveOrCreateUserResponse response = placeholderUserService.resolveOrCreate(request, currentUserId);
 
-        try {
-            logger.info("[resolveOrCreate] userId={}, response={}", currentUserId, objectMapper.writeValueAsString(response));
-        } catch (Exception e) {
-            logger.info("[resolveOrCreate] userId={}, response=(serialization failed)", currentUserId);
-        }
+        logger.debug("[resolveOrCreate] userId={}, resolvedUserId={}", currentUserId, response.getUserId());
 
-        return ResponseEntity.ok(ApiResponse.success(response));
+        // The app only consumes userId; isVerified/isNew stay internal to avoid
+        // registered-contact enumeration.
+        return ResponseEntity.ok(ApiResponse.success(new ResolvedUserResponse(response.getUserId())));
     }
 
     @PostMapping("/batch-resolve")
@@ -68,20 +60,18 @@ public class PlaceholderUserController {
             @Valid @RequestBody BatchResolveRequest request) {
         String viewerUserId = securityUtils.getCurrentUserId();
 
-        try {
-            logger.info("[batchResolve] userId={}, request={}", viewerUserId, objectMapper.writeValueAsString(request));
-        } catch (Exception e) {
-            logger.info("[batchResolve] userId={}, request=(serialization failed)", viewerUserId);
-        }
+        logger.debug("[batchResolve] userId={}, requestedIds={}", viewerUserId, request.getUserIds().size());
 
         BatchResolveResponse response = batchResolveService.batchResolve(request.getUserIds(), viewerUserId);
 
-        try {
-            logger.info("[batchResolve] userId={}, response={}", viewerUserId, objectMapper.writeValueAsString(response));
-        } catch (Exception e) {
-            logger.info("[batchResolve] userId={}, response=(serialization failed)", viewerUserId);
-        }
+        logger.debug("[batchResolve] userId={}, resolvedIds={}", viewerUserId,
+                response.getUsers() != null ? response.getUsers().size() : 0);
 
         return ResponseEntity.ok(ApiResponse.success(response));
+    }
+
+    private static String maskKey(String key) {
+        if (key == null || key.length() < 4) return "***";
+        return key.substring(0, 3) + "***" + key.substring(key.length() - 2);
     }
 }

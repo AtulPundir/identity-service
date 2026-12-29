@@ -7,7 +7,6 @@ import com.myapp.identityservice.dto.response.OnboardUserResponse;
 import com.myapp.identityservice.dto.response.UserResponse;
 import com.myapp.identityservice.service.InvitationService;
 import com.myapp.identityservice.service.UserService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -31,12 +30,10 @@ public class InternalController {
 
     private final InvitationService invitationService;
     private final UserService userService;
-    private final ObjectMapper objectMapper;
 
-    public InternalController(InvitationService invitationService, UserService userService, ObjectMapper objectMapper) {
+    public InternalController(InvitationService invitationService, UserService userService) {
         this.invitationService = invitationService;
         this.userService = userService;
-        this.objectMapper = objectMapper;
     }
 
     /**
@@ -48,19 +45,12 @@ public class InternalController {
     @PostMapping("/users")
     @Operation(summary = "Create a new user (called by Auth Service)")
     public ResponseEntity<ApiResponse<UserResponse>> createUser(@Valid @RequestBody CreateUserRequest request) {
-        try {
-            logger.info("[createUser] request={}", objectMapper.writeValueAsString(request));
-        } catch (Exception e) {
-            logger.info("[createUser] request=(serialization failed)");
-        }
+        logger.debug("[createUser] id={}, authUserId={}, email={}, phone={}",
+                request.getId(), request.getAuthUserId(), maskKey(request.getEmail()), maskKey(request.getPhone()));
 
         UserResponse user = userService.createUser(request);
 
-        try {
-            logger.info("[createUser] response={}", objectMapper.writeValueAsString(user));
-        } catch (Exception e) {
-            logger.info("[createUser] response=(serialization failed)");
-        }
+        logger.debug("[createUser] created userId={}", user.getId());
 
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(user, "User created successfully"));
@@ -81,19 +71,13 @@ public class InternalController {
     public ResponseEntity<ApiResponse<OnboardUserResponse>> onboardUser(
             @Valid @RequestBody OnboardUserRequest request) {
 
-        try {
-            logger.info("[onboardUser] request={}", objectMapper.writeValueAsString(request));
-        } catch (Exception e) {
-            logger.info("[onboardUser] request=(serialization failed)");
-        }
+        logger.debug("[onboardUser] authUserId={}, email={}, phone={}",
+                request.getAuthUserId(), maskKey(request.getEmail()), maskKey(request.getPhone()));
 
         OnboardUserResponse response = invitationService.onboardUser(request);
 
-        try {
-            logger.info("[onboardUser] response={}", objectMapper.writeValueAsString(response));
-        } catch (Exception e) {
-            logger.info("[onboardUser] response=(serialization failed)");
-        }
+        logger.debug("[onboardUser] authUserId={}, userCreated={}, invitationsResolved={}",
+                request.getAuthUserId(), response.isUserCreated(), response.getInvitationsResolved());
 
         String message = response.isUserCreated()
                 ? "User created and invitations resolved"
@@ -112,5 +96,10 @@ public class InternalController {
     public ResponseEntity<ApiResponse<Integer>> expireOverdueInvitations() {
         int expired = invitationService.expireOverdueInvitations();
         return ResponseEntity.ok(ApiResponse.success(expired, expired + " invitations expired"));
+    }
+
+    private static String maskKey(String key) {
+        if (key == null || key.length() < 4) return "***";
+        return key.substring(0, 3) + "***" + key.substring(key.length() - 2);
     }
 }

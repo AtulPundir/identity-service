@@ -13,6 +13,7 @@ import com.myapp.identityservice.repository.GroupInvitationRepository;
 import com.myapp.identityservice.repository.UserGroupMembershipRepository;
 import com.myapp.identityservice.repository.UserGroupRepository;
 import com.myapp.identityservice.repository.UserRepository;
+import com.myapp.identityservice.service.GroupAuthorizationService;
 import com.myapp.identityservice.service.GroupService;
 import com.myapp.identityservice.service.UserService;
 import com.myapp.identityservice.util.CuidGenerator;
@@ -37,6 +38,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -61,6 +63,9 @@ class GroupServiceTest {
 
     @Mock
     private CuidGenerator cuidGenerator;
+
+    @Mock
+    private GroupAuthorizationService groupAuthorization;
 
     @InjectMocks
     private GroupService groupService;
@@ -223,7 +228,7 @@ class GroupServiceTest {
             assertEquals("new-group-id", result.getGroup().getId());
             assertEquals(1, result.getUsers().getAdded());
             BulkAddUsersResponse.AddedDetail added = result.getUsers().getDetails().getAdded().get(0);
-            assertEquals("test-user-id", added.getUser().getId());
+            assertEquals("test-user-id", added.getUser().getUserId());
             assertEquals("membership-id", added.getMembership().getId());
             assertEquals(GroupMembershipAction.ADDED, added.getMembership().getAction());
             assertEquals("admin-user-id", added.getMembership().getPerformedBy());
@@ -574,6 +579,13 @@ class GroupServiceTest {
             return r;
         }
 
+        @BeforeEach
+        void allowManagement() {
+            // These tests exercise the bulk-add mechanics; the caller is treated as
+            // the manager of every group unless a test stubs otherwise.
+            lenient().when(groupAuthorization.canManage(any(), eq("admin"))).thenReturn(true);
+        }
+
         @Test
         @DisplayName("Each group is processed independently: missing, inactive, conflict, error and success")
         void shouldProcessGroupsIndependently() {
@@ -634,6 +646,27 @@ class GroupServiceTest {
             verify(invitationRepository).existsPendingInvitation(eq("+9876543210"), eq("g1"), any());
             verify(invitationRepository).existsPendingInvitation(eq("+9876543210"), eq("g2"), any());
         }
+
+        @Test
+        @DisplayName("Groups the caller cannot manage are masked as 'Group not found' and left untouched")
+        void shouldMaskUnmanagedGroups() {
+            UserGroup foreign = group("foreign", "F", true);
+            UserGroup mine = group("mine", "M", true);
+            when(groupRepository.findById("foreign")).thenReturn(Optional.of(foreign));
+            when(groupRepository.findById("mine")).thenReturn(Optional.of(mine));
+            when(groupAuthorization.canManage(foreign, "admin")).thenReturn(false);
+            when(cuidGenerator.generate()).thenReturn("i1");
+            stubInvitationSave();
+
+            BulkAddUsersToGroupsResponse result = groupService.bulkAddUsersToGroups(
+                    request(List.of("foreign", "mine"), "+911111111111"), "admin");
+
+            assertEquals(1, result.getFailedGroups());
+            assertEquals("Group not found", result.getResults().get(0).getError());
+            assertEquals(1, result.getSuccessfulGroups());
+            verify(invitationRepository, never()).existsPendingInvitation(any(), eq("foreign"), any());
+            verify(membershipRepository, never()).save(any());
+        }
     }
 
     // ------------------------------------------------------------------ list / get / update / delete
@@ -645,13 +678,13 @@ class GroupServiceTest {
         private final Pageable pageable = PageRequest.of(0, 10);
 
         @Test
-        @DisplayName("No filters -> findAll, with child counts and pagination")
+        @DisplayName("Admin, no filters -> findAll, with child counts and pagination")
         void shouldListAll() {
             when(groupRepository.findAllOrderByCreatedAtDesc(pageable))
                     .thenReturn(new PageImpl<>(List.of(testGroup), pageable, 11));
             when(groupRepository.countChildGroups("test-group-id")).thenReturn(3);
 
-            ApiResponse<List<GroupResponse>> result = groupService.listGroups(1, 10, null, null);
+            ApiResponse<List<GroupResponse>> result = groupService.listGroups(1, 10, null, null, "boss", true);
 
             assertEquals(1, result.getData().size());
             assertEquals(3, result.getData().get(0).get_count().getChildGroups());
@@ -660,30 +693,47 @@ class GroupServiceTest {
         }
 
         @Test
-        @DisplayName("isActive filter only")
+        @DisplayName("Admin, isActive filter only")
         void shouldFilterByActive() {
             when(groupRepository.findByIsActiveOrderByCreatedAtDesc(true, pageable))
                     .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-            assertTrue(groupService.listGroups(1, 10, true, null).getData().isEmpty());
+            assertTrue(groupService.listGroups(1, 10, true, null, "boss", true).getData().isEmpty());
         }
 
         @Test
-        @DisplayName("parentGroupId filter only")
+        @DisplayName("Admin, parentGroupId filter only")
         void shouldFilterByParent() {
             when(groupRepository.findByParentGroupIdOrderByCreatedAtDesc("p", pageable))
                     .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-            assertTrue(groupService.listGroups(1, 10, null, "p").getData().isEmpty());
+            assertTrue(groupService.listGroups(1, 10, null, "p", "boss", true).getData().isEmpty());
         }
 
         @Test
-        @DisplayName("isActive + parentGroupId filter")
+        @DisplayName("Admin, isActive + parentGroupId filter")
         void shouldFilterByActiveAndParent() {
             when(groupRepository.findByIsActiveAndParentGroupIdOrderByCreatedAtDesc(false, "p", pageable))
                     .thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
-            assertTrue(groupService.listGroups(1, 10, false, "p").getData().isEmpty());
+            assertTrue(groupService.listGroups(1, 10, false, "p", "boss", true).getData().isEmpty());
+        }
+
+        @Test
+        @DisplayName("Regular users only see groups they belong to, filters forwarded")
+        void shouldScopeToCallerForRegularUsers() {
+            when(groupRepository.findVisibleToUserOrderByCreatedAtDesc("u1", null, null, pageable))
+                    .thenReturn(new PageImpl<>(List.of(testGroup), pageable, 1));
+
+            ApiResponse<List<GroupResponse>> result = groupService.listGroups(1, 10, null, null, "u1", false);
+
+            assertEquals(1, result.getData().size());
+            verify(groupRepository, never()).findAllOrderByCreatedAtDesc(any());
+
+            when(groupRepository.findVisibleToUserOrderByCreatedAtDesc("u1", true, "p", pageable))
+                    .thenReturn(new PageImpl<>(List.of(), pageable, 0));
+            assertTrue(groupService.listGroups(1, 10, true, "p", "u1", false).getData().isEmpty());
+            verify(groupRepository, never()).findByIsActiveAndParentGroupIdOrderByCreatedAtDesc(anyBoolean(), anyString(), any());
         }
     }
 

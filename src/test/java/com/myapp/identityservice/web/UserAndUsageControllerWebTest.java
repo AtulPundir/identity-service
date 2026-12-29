@@ -180,7 +180,7 @@ class UserAndUsageControllerWebTest {
         }
 
         @Test
-        @DisplayName("GET /users/{id} -> 200 / 404")
+        @DisplayName("GET /users/{id}: self -> 200, another user's id -> 403, admin + missing -> 404")
         void getById() throws Exception {
             when(userService.getUserById("u1")).thenReturn(user("u1"));
             when(userService.getUserById("x")).thenThrow(NotFoundException.user("x"));
@@ -188,9 +188,23 @@ class UserAndUsageControllerWebTest {
             mockMvc.perform(get("/users/u1").header("Authorization", TestJwt.user("u1")))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.name", is("Jane")));
-            mockMvc.perform(get("/users/x").header("Authorization", TestJwt.user("u1")))
+            mockMvc.perform(get("/users/victim").header("Authorization", TestJwt.user("u1")))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error", is("Access denied")));
+            verify(userService, never()).getUserById("victim");
+            mockMvc.perform(get("/users/x").header("Authorization", TestJwt.admin("a")))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.success", is(false)));
+        }
+
+        @Test
+        @DisplayName("An admin may read any user's profile")
+        void adminReadsAnyProfile() throws Exception {
+            when(userService.getUserById("u1")).thenReturn(user("u1"));
+
+            mockMvc.perform(get("/users/u1").header("Authorization", TestJwt.admin("a")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id", is("u1")));
         }
 
         @Test
@@ -199,13 +213,22 @@ class UserAndUsageControllerWebTest {
             when(userService.updateUser(eq("u1"), any(UpdateUserRequest.class))).thenReturn(user("u1"));
 
             mockMvc.perform(patch("/users/u1").header("Authorization", TestJwt.user("u1"))
-                            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Jane\",\"status\":\"INACTIVE\"}"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Jane\"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message", is("User updated successfully")));
 
             ArgumentCaptor<UpdateUserRequest> r = ArgumentCaptor.forClass(UpdateUserRequest.class);
             verify(userService).updateUser(eq("u1"), r.capture());
-            assertEquals(UserStatus.INACTIVE, r.getValue().getStatus());
+            assertEquals("Jane", r.getValue().getName());
+        }
+
+        @Test
+        @DisplayName("PATCH /users/{id} can no longer set status (mass assignment removed) -> 400")
+        void patchCannotSetStatus() throws Exception {
+            mockMvc.perform(patch("/users/u1").header("Authorization", TestJwt.user("u1"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACTIVE\"}"))
+                    .andExpect(status().isBadRequest());
+            verifyNoInteractions(userService);
         }
 
         @Test
@@ -235,19 +258,22 @@ class UserAndUsageControllerWebTest {
         @DisplayName("PATCH /users/{id} with malformed JSON -> 400")
         void patchMalformed() throws Exception {
             mockMvc.perform(patch("/users/u1").header("Authorization", TestJwt.user("u1"))
-                            .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"NOT_A_STATUS\"}"))
-                    .andExpect(status().isBadRequest());
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error", is("Malformed request body")));
         }
 
         @Test
-        @DisplayName("A regular user cannot modify or delete another user")
+        @DisplayName("A regular user cannot modify, read the groups of, or delete another user")
         void cannotModifyOthers() throws Exception {
             mockMvc.perform(patch("/users/victim").header("Authorization", TestJwt.user("attacker"))
-                            .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DELETED\"}"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Pwned\"}"))
                     .andExpect(status().isForbidden());
             mockMvc.perform(delete("/users/victim").header("Authorization", TestJwt.user("attacker")))
                     .andExpect(status().isForbidden());
-            verifyNoInteractions(userService);
+            mockMvc.perform(get("/users/victim/groups").header("Authorization", TestJwt.user("attacker")))
+                    .andExpect(status().isForbidden());
+            verifyNoInteractions(userService, groupService);
         }
 
         @Test
@@ -267,7 +293,7 @@ class UserAndUsageControllerWebTest {
         }
 
         @Test
-        @DisplayName("GET /users/{id}/groups -> 200 / 404")
+        @DisplayName("GET /users/{id}/groups: self -> 200, another user -> 403, admin + missing -> 404")
         void userGroups() throws Exception {
             GroupResponse g = new GroupResponse();
             g.setId("g1");
@@ -278,6 +304,9 @@ class UserAndUsageControllerWebTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data[0].id", is("g1")));
             mockMvc.perform(get("/users/x/groups").header("Authorization", TestJwt.user("u1")))
+                    .andExpect(status().isForbidden());
+            verify(groupService, never()).getUserGroups("x");
+            mockMvc.perform(get("/users/x/groups").header("Authorization", TestJwt.admin("a")))
                     .andExpect(status().isNotFound());
         }
 

@@ -95,6 +95,28 @@ class SecurityComponentsTest {
                     () -> tokenProvider.validateAndExtract(raw(TestJwt.signedWithOtherKey("u1")))).getMessage());
         }
 
+        @Test
+        @DisplayName("Token without a 'type' claim (legacy) -> 'Invalid token'; alpha users must re-login")
+        void shouldRejectMissingType() {
+            assertEquals("Invalid token", assertThrows(JwtTokenProvider.JwtAuthenticationException.class,
+                    () -> tokenProvider.validateAndExtract(raw(TestJwt.withoutType("u1")))).getMessage());
+        }
+
+        @Test
+        @DisplayName("Refresh token (type=refresh) never authenticates API calls")
+        void shouldRejectRefreshType() {
+            assertEquals("Invalid token", assertThrows(JwtTokenProvider.JwtAuthenticationException.class,
+                    () -> tokenProvider.validateAndExtract(raw(TestJwt.refreshToken("u1")))).getMessage());
+        }
+
+        @Test
+        @DisplayName("Access token (type=access) is accepted")
+        void shouldAcceptAccessType() {
+            JwtUserDetails details = tokenProvider.validateAndExtract(
+                    TestJwt.token("u1", "+911111111111", "USER", TestJwt.SECRET, 60_000, "access"));
+            assertEquals("u1", details.getUserId());
+        }
+
         @ParameterizedTest(name = "''{0}''")
         @ValueSource(strings = {"garbage", "a.b.c", "eyJhbGciOiJIUzI1NiJ9.e30."})
         @DisplayName("Malformed / unsigned tokens -> 'Invalid token'")
@@ -180,6 +202,30 @@ class SecurityComponentsTest {
             run(path, null, chain);
 
             assertNotNull(chain.getRequest(), "chain must continue");
+            assertNull(SecurityContextHolder.getContext().getAuthentication());
+        }
+
+        @Test
+        @DisplayName("Only /actuator/health is public; other actuator endpoints need a token")
+        void shouldRequireTokenForOtherActuatorEndpoints() throws Exception {
+            MockFilterChain chain = new MockFilterChain();
+            MockHttpServletResponse response = run("/actuator/metrics", null, chain);
+
+            assertEquals(401, response.getStatus());
+            assertNull(chain.getRequest());
+
+            MockFilterChain envChain = new MockFilterChain();
+            assertEquals(401, run("/actuator/env", null, envChain).getStatus());
+            assertNull(envChain.getRequest());
+        }
+
+        @Test
+        @DisplayName("Refresh / legacy typeless tokens -> 401 'Invalid token'")
+        void shouldRejectNonAccessTokens() throws Exception {
+            assertEquals("Invalid token",
+                    body(run("/users/me", TestJwt.refreshToken("u1"), new MockFilterChain())).get("error").asText());
+            assertEquals("Invalid token",
+                    body(run("/users/me", TestJwt.withoutType("u1"), new MockFilterChain())).get("error").asText());
             assertNull(SecurityContextHolder.getContext().getAuthentication());
         }
 
@@ -348,6 +394,20 @@ class SecurityComponentsTest {
             assertEquals(401, response.getStatus());
             assertEquals("Invalid API key", body(response).get("error").asText());
             assertNull(SecurityContextHolder.getContext().getAuthentication());
+        }
+
+        @Test
+        @DisplayName("Same-length near-miss keys are rejected (constant-time comparison stays correct)")
+        void shouldRejectSameLengthNearMiss() throws Exception {
+            // "internal-kez" has the same length as "internal-key" but differs in the last byte
+            MockHttpServletResponse response = run("/internal/users", "internal-kez", new MockFilterChain());
+
+            assertEquals(401, response.getStatus());
+            assertEquals("Invalid API key", body(response).get("error").asText());
+
+            // and a key that is a prefix of the real one is rejected too
+            assertEquals("Invalid API key",
+                    body(run("/internal/users", "internal-ke", new MockFilterChain())).get("error").asText());
         }
 
         @Test

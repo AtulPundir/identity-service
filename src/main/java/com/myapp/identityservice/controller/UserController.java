@@ -57,8 +57,9 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get user by ID")
+    @Operation(summary = "Get user by ID (self or admin)")
     public ResponseEntity<ApiResponse<UserResponse>> getUserById(@PathVariable String id) {
+        requireSelfOrAdmin(id);
         UserResponse user = userService.getUserById(id);
         return ResponseEntity.ok(ApiResponse.success(user));
     }
@@ -82,15 +83,16 @@ public class UserController {
     }
 
     @GetMapping("/{id}/groups")
-    @Operation(summary = "Get user's groups")
+    @Operation(summary = "Get user's groups (self or admin)")
     public ResponseEntity<ApiResponse<List<GroupResponse>>> getUserGroups(@PathVariable String id) {
+        requireSelfOrAdmin(id);
         List<GroupResponse> groups = groupService.getUserGroups(id);
         return ResponseEntity.ok(ApiResponse.success(groups));
     }
 
     private void requireSelfOrAdmin(String id) {
         if (!id.equals(securityUtils.getCurrentUserId()) && !securityUtils.isAdmin()) {
-            throw new AccessDeniedException("You can only modify your own user");
+            throw new AccessDeniedException("You can only access your own user");
         }
     }
 }
