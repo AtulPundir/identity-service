@@ -179,14 +179,23 @@ public class GroupService {
 
     /** Sets the team image. Caller must already be authorized (group manager). */
     @Transactional
-    public void updateImage(String groupId, String imageBase64, String contentType) {
+    public ImageUploads.UpdateOutcome updateImage(String groupId, String updatedBy, String imageBase64,
+                                                  String contentType, Instant clientActionAt) {
         UserGroup group = groupRepository.findById(groupId)
                 .orElseThrow(() -> NotFoundException.group(groupId));
         byte[] bytes = ImageUploads.decodeAndValidate(imageBase64, contentType);
+        Instant actionAt = ImageUploads.effectiveActionTime(clientActionAt);
+        // Last-writer-wins by when the photo was picked: a late-syncing offline upload
+        // cannot overwrite a photo someone chose more recently.
+        if (group.getImageUpdatedAt() != null && actionAt.isBefore(group.getImageUpdatedAt())) {
+            return new ImageUploads.UpdateOutcome(false, group.getImageUpdatedBy(), group.getImageUpdatedAt());
+        }
         group.setImage(bytes);
         group.setImageContentType(contentType.toLowerCase());
-        group.setImageUpdatedAt(Instant.now());
+        group.setImageUpdatedAt(actionAt);
+        group.setImageUpdatedBy(updatedBy);
         groupRepository.save(group);
+        return new ImageUploads.UpdateOutcome(true, updatedBy, actionAt);
     }
 
     /** Serves the team image. Caller must already be authorized (group member). */

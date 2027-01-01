@@ -125,14 +125,21 @@ public class UserService {
 
     /** Sets the caller's profile picture (client-resized, base64). */
     @Transactional
-    public void updateAvatar(String userId, String imageBase64, String contentType) {
+    public ImageUploads.UpdateOutcome updateAvatar(String userId, String imageBase64, String contentType,
+                                                   Instant clientActionAt) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> NotFoundException.user(userId));
         byte[] bytes = ImageUploads.decodeAndValidate(imageBase64, contentType);
+        Instant actionAt = ImageUploads.effectiveActionTime(clientActionAt);
+        // Last-writer-wins across the user's own devices: keep the newer picked photo.
+        if (user.getAvatarUpdatedAt() != null && actionAt.isBefore(user.getAvatarUpdatedAt())) {
+            return new ImageUploads.UpdateOutcome(false, userId, user.getAvatarUpdatedAt());
+        }
         user.setAvatar(bytes);
         user.setAvatarContentType(contentType.toLowerCase());
-        user.setAvatarUpdatedAt(Instant.now());
+        user.setAvatarUpdatedAt(actionAt);
         userRepository.save(user);
+        return new ImageUploads.UpdateOutcome(true, userId, actionAt);
     }
 
     /** Serves a user's profile picture to any authenticated user. */

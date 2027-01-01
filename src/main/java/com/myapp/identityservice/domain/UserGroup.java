@@ -56,6 +56,9 @@ public class UserGroup {
     @Column(name = "image_updated_at")
     private Instant imageUpdatedAt;
 
+    @Column(name = "image_updated_by", length = 40)
+    private String imageUpdatedBy;
+
     @OneToMany(mappedBy = "group", cascade = CascadeType.ALL)
     private List<UserGroupMembership> memberships = new ArrayList<>();
 
@@ -181,5 +184,13 @@ public class UserGroup {
 
     public void setImageUpdatedAt(Instant imageUpdatedAt) {
         this.imageUpdatedAt = imageUpdatedAt;
+    }
+
+    public String getImageUpdatedBy() {
+        return imageUpdatedBy;
+    }
+
+    public void setImageUpdatedBy(String imageUpdatedBy) {
+        this.imageUpdatedBy = imageUpdatedBy;
     }
 }

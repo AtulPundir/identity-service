@@ -89,8 +89,10 @@ public class UserController {
     public ResponseEntity<ApiResponse<Void>> updateMyAvatar(
             @Valid @RequestBody ImageUploadRequest request) {
         String userId = securityUtils.getCurrentUserId();
-        userService.updateAvatar(userId, request.getImageBase64(), request.getContentType());
-        return ResponseEntity.ok(ApiResponse.success(null, "Profile picture updated"));
+        var outcome = userService.updateAvatar(userId, request.getImageBase64(),
+                request.getContentType(), request.getClientActionAt());
+        return ResponseEntity.ok(ApiResponse.success(null,
+                outcome.applied() ? "Profile picture updated" : "A newer profile picture already exists"));
     }
 
     @GetMapping("/{id}/avatar")

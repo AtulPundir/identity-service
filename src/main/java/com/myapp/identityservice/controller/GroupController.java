@@ -88,8 +88,10 @@ public class GroupController {
             @PathVariable String id,
             @Valid @RequestBody ImageUploadRequest request) {
         groupAuthorization.requireManager(id);
-        groupService.updateImage(id, request.getImageBase64(), request.getContentType());
-        return ResponseEntity.ok(ApiResponse.success(null, "Group image updated"));
+        var outcome = groupService.updateImage(id, securityUtils.getCurrentUserId(),
+                request.getImageBase64(), request.getContentType(), request.getClientActionAt());
+        return ResponseEntity.ok(ApiResponse.success(null,
+                outcome.applied() ? "Group image updated" : "A newer group image already exists"));
     }
 
     @GetMapping("/{id}/image")

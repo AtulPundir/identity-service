@@ -18,6 +18,21 @@ public final class ImageUploads {
     /** A stored image: raw bytes plus the content type they are served with. */
     public record StoredImage(byte[] bytes, String contentType) {}
 
+    /** Outcome of a last-writer-wins image update: applied, or kept a newer photo. */
+    public record UpdateOutcome(boolean applied, String updatedBy, java.time.Instant updatedAt) {}
+
+    /**
+     * The effective action time for last-writer-wins: the client's claim, clamped so a
+     * skewed clock can never post-date the server (null means "now").
+     */
+    public static java.time.Instant effectiveActionTime(java.time.Instant clientActionAt) {
+        java.time.Instant now = java.time.Instant.now();
+        if (clientActionAt == null || clientActionAt.isAfter(now)) {
+            return now;
+        }
+        return clientActionAt;
+    }
+
     public static byte[] decodeAndValidate(String base64, String contentType) {
         if (contentType == null || !ALLOWED_TYPES.contains(contentType.toLowerCase())) {
             throw new BadRequestException("Image must be JPEG, PNG or WebP");
