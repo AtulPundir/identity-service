@@ -46,6 +46,16 @@ public class UserGroup {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** Team image, client-resized before upload; null when not set. */
+    @Column(name = "image")
+    private byte[] image;
+
+    @Column(name = "image_content_type", length = 40)
+    private String imageContentType;
+
+    @Column(name = "image_updated_at")
+    private Instant imageUpdatedAt;
+
     @OneToMany(mappedBy = "group", cascade = CascadeType.ALL)
     private List<UserGroupMembership> memberships = new ArrayList<>();
 
@@ -147,5 +157,29 @@ public class UserGroup {
 
     public void setMemberships(List<UserGroupMembership> memberships) {
         this.memberships = memberships;
+    }
+
+    public byte[] getImage() {
+        return image;
+    }
+
+    public void setImage(byte[] image) {
+        this.image = image;
+    }
+
+    public String getImageContentType() {
+        return imageContentType;
+    }
+
+    public void setImageContentType(String imageContentType) {
+        this.imageContentType = imageContentType;
+    }
+
+    public Instant getImageUpdatedAt() {
+        return imageUpdatedAt;
+    }
+
+    public void setImageUpdatedAt(Instant imageUpdatedAt) {
+        this.imageUpdatedAt = imageUpdatedAt;
     }
 }

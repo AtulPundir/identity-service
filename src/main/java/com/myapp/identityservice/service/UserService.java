@@ -17,6 +17,7 @@ import com.myapp.identityservice.exception.NotFoundException;
 import com.myapp.identityservice.repository.UserMonthlyUsageRepository;
 import com.myapp.identityservice.repository.UserRepository;
 import com.myapp.identityservice.util.CuidGenerator;
+import com.myapp.identityservice.util.ImageUploads;
 import lombok.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -119,6 +121,29 @@ public class UserService {
     @Transactional(readOnly = true)
     public UserResponse getCurrentUser(String userId) {
         return getUserById(userId);
+    }
+
+    /** Sets the caller's profile picture (client-resized, base64). */
+    @Transactional
+    public void updateAvatar(String userId, String imageBase64, String contentType) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> NotFoundException.user(userId));
+        byte[] bytes = ImageUploads.decodeAndValidate(imageBase64, contentType);
+        user.setAvatar(bytes);
+        user.setAvatarContentType(contentType.toLowerCase());
+        user.setAvatarUpdatedAt(Instant.now());
+        userRepository.save(user);
+    }
+
+    /** Serves a user's profile picture to any authenticated user. */
+    @Transactional(readOnly = true)
+    public ImageUploads.StoredImage getAvatar(String userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> NotFoundException.user(userId));
+        if (user.getAvatar() == null || user.getAvatar().length == 0) {
+            throw new NotFoundException("User has no profile picture");
+        }
+        return new ImageUploads.StoredImage(user.getAvatar(), user.getAvatarContentType());
     }
 
     @Transactional(readOnly = true)

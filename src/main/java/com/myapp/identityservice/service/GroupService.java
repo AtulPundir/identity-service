@@ -14,6 +14,7 @@ import com.myapp.identityservice.repository.UserGroupMembershipRepository;
 import com.myapp.identityservice.repository.UserGroupRepository;
 import com.myapp.identityservice.repository.UserRepository;
 import com.myapp.identityservice.util.CuidGenerator;
+import com.myapp.identityservice.util.ImageUploads;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -174,6 +175,29 @@ public class GroupService {
         response.setCurrentMembers(currentMembers);
 
         return response;
+    }
+
+    /** Sets the team image. Caller must already be authorized (group manager). */
+    @Transactional
+    public void updateImage(String groupId, String imageBase64, String contentType) {
+        UserGroup group = groupRepository.findById(groupId)
+                .orElseThrow(() -> NotFoundException.group(groupId));
+        byte[] bytes = ImageUploads.decodeAndValidate(imageBase64, contentType);
+        group.setImage(bytes);
+        group.setImageContentType(contentType.toLowerCase());
+        group.setImageUpdatedAt(Instant.now());
+        groupRepository.save(group);
+    }
+
+    /** Serves the team image. Caller must already be authorized (group member). */
+    @Transactional(readOnly = true)
+    public ImageUploads.StoredImage getImage(String groupId) {
+        UserGroup group = groupRepository.findById(groupId)
+                .orElseThrow(() -> NotFoundException.group(groupId));
+        if (group.getImage() == null || group.getImage().length == 0) {
+            throw new NotFoundException("Group has no image");
+        }
+        return new ImageUploads.StoredImage(group.getImage(), group.getImageContentType());
     }
 
     @Transactional

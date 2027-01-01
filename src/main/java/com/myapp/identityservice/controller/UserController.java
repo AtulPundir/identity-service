@@ -1,8 +1,10 @@
 package com.myapp.identityservice.controller;
 
 import com.myapp.identityservice.domain.UserStatus;
+import com.myapp.identityservice.dto.request.ImageUploadRequest;
 import com.myapp.identityservice.dto.request.UpdateUserRequest;
 import com.myapp.identityservice.dto.request.UserFilterRequest;
+import com.myapp.identityservice.util.ImageUploads;
 import com.myapp.identityservice.dto.response.ApiResponse;
 import com.myapp.identityservice.dto.response.GroupResponse;
 import com.myapp.identityservice.dto.response.UserResponse;
@@ -80,6 +82,27 @@ public class UserController {
         requireSelfOrAdmin(id);
         UserResponse user = userService.deleteUser(id);
         return ResponseEntity.ok(ApiResponse.success(user, "User deleted successfully"));
+    }
+
+    @PutMapping("/me/avatar")
+    @Operation(summary = "Set the caller's profile picture (base64, client-resized)")
+    public ResponseEntity<ApiResponse<Void>> updateMyAvatar(
+            @Valid @RequestBody ImageUploadRequest request) {
+        String userId = securityUtils.getCurrentUserId();
+        userService.updateAvatar(userId, request.getImageBase64(), request.getContentType());
+        return ResponseEntity.ok(ApiResponse.success(null, "Profile picture updated"));
+    }
+
+    @GetMapping("/{id}/avatar")
+    @Operation(summary = "Get a user's profile picture (any authenticated user)")
+    public ResponseEntity<byte[]> getAvatar(@PathVariable String id) {
+        // Deliberately not self-or-admin: profile pictures are shown to the
+        // people you share groups, trips and expenses with.
+        ImageUploads.StoredImage image = userService.getAvatar(id);
+        return ResponseEntity.ok()
+                .header("Content-Type", image.contentType())
+                .header("Cache-Control", "private, max-age=300")
+                .body(image.bytes());
     }
 
     @GetMapping("/{id}/groups")

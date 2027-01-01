@@ -1,6 +1,7 @@
 package com.myapp.identityservice.controller;
 
 import com.myapp.identityservice.dto.request.*;
+import com.myapp.identityservice.util.ImageUploads;
 import com.myapp.identityservice.dto.response.*;
 import com.myapp.identityservice.exception.NotFoundException;
 import com.myapp.identityservice.security.SecurityUtils;
@@ -79,6 +80,27 @@ public class GroupController {
         groupAuthorization.requireManager(id);
         GroupResponse group = groupService.deleteGroup(id);
         return ResponseEntity.ok(ApiResponse.success(group, "Group deleted successfully"));
+    }
+
+    @PutMapping("/{id}/image")
+    @Operation(summary = "Set the team image (group managers only)")
+    public ResponseEntity<ApiResponse<Void>> updateGroupImage(
+            @PathVariable String id,
+            @Valid @RequestBody ImageUploadRequest request) {
+        groupAuthorization.requireManager(id);
+        groupService.updateImage(id, request.getImageBase64(), request.getContentType());
+        return ResponseEntity.ok(ApiResponse.success(null, "Group image updated"));
+    }
+
+    @GetMapping("/{id}/image")
+    @Operation(summary = "Get the team image (members)")
+    public ResponseEntity<byte[]> getGroupImage(@PathVariable String id) {
+        groupAuthorization.requireMember(id);
+        ImageUploads.StoredImage image = groupService.getImage(id);
+        return ResponseEntity.ok()
+                .header("Content-Type", image.contentType())
+                .header("Cache-Control", "private, max-age=300")
+                .body(image.bytes());
     }
 
     @PostMapping("/{id}/members")
